@@ -127,10 +127,98 @@ function fitAsset(root,height,x,y,z){
  root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
  scene.add(root);return root;
 }
+function createPalaceFallback(){
+ console.warn('Palace GLB unavailable; building local architectural fallback.');
+ // A broad stone courtyard, with a large rear reception wing.
+ plane(0,25,46,39,M.ivory);
+ facade(0,45,46,11,5);
+ box(0,10.8,42.15,47,.34,.7,M.gold);
+ box(0,9.9,42.02,46,.18,.35,M.turquoise);
+ // Three large tiled domes on the main roof.
+ for(const [x,z,r,color] of [[-15,45,4.5,0x167d83],[0,45,5.1,0x1e5266],[15,45,4.5,0x167d83]]){
+  cylinder(x,11.1,z,r*1.08,r*1.12,.42,M.gold,scene,40);
+  const cap=mesh(new THREE.SphereGeometry(r,36,24,0,Math.PI*2,0,Math.PI/2),mat(color,.34,.12),x,11.3,z);
+  cap.scale.y=.78;
+  cylinder(x,11.3+r*.78+.12,z,.18,.28,.32,M.gold,scene,20);
+  mesh(new THREE.SphereGeometry(.16,14,10),M.gold,x,11.3+r*.78+.34,z);
+ }
+ // West and east palace ranges, with layered rooflines and tile bands.
+ for(const side of [-1,1]){
+  const x=side*22;
+  box(x,4.6,25,5.2,9.2,39,M.brick);
+  box(x,9.25,25,5.8,.34,40,M.gold);
+  box(x,8.85,25,5.7,.17,39.8,M.turquoise);
+  for(let z=9;z<=41;z+=8){
+   box(x-side*2.58,4.85,z, .16,5.5,3.8,M.turquoise);
+   box(x-side*2.7,7.8,z, .18,.18,4.2,M.gold);
+   box(x-side*2.7,2.0,z, .18,.18,4.2,M.gold);
+  }
+  // Colonnaded inner arcade facing the courtyard.
+  for(let z=7;z<=43;z+=6){
+   box(side*17.9,4.2,z,.72,8.4,.85,M.ivory);
+   cylinder(side*17.9,8.55,z,.55,.55,.34,M.gold,scene,20);
+   box(side*17.9,8.85,z,1.3,.24,1.3,M.turquoise);
+  }
+  // Repeated arch profiles and painted spandrels.
+  for(let z=10;z<=40;z+=10){
+   const archPiece=mesh(new THREE.TorusGeometry(2.2,.16,12,40,Math.PI),M.ivory,side*17.9,7.2,z);
+   archPiece.rotation.y=Math.PI/2;
+   archPiece.rotation.z=Math.PI;
+   archPiece.scale.y=1.3;
+   box(side*17.9,4.0,z,.42,.18,4.6,M.gold);
+  }
+ }
+ // Monumental entrance iwan on the south side, facing the bazaar.
+ for(const x of [-7.3,7.3]){
+  box(x,6.7,5.2,1.8,13.4,1.5,M.ivory);
+  box(x,6.8,4.35,2.0,12.9,.2,M.turquoise);
+  box(x,13.4,5.0,2.4,.38,1.8,M.gold);
+ }
+ const iwan=mesh(new THREE.TorusGeometry(5.3,.34,18,72,Math.PI),M.turquoise,0,10.7,4.25);
+ iwan.rotation.z=Math.PI;iwan.scale.y=1.65;
+ const iwanTrim=mesh(new THREE.TorusGeometry(4.85,.1,12,72,Math.PI),M.gold,0,10.55,4.0);
+ iwanTrim.rotation.z=Math.PI;iwanTrim.scale.y=1.66;
+ box(0,13.7,5.0,13.8,.5,2.0,M.ivory);
+ // Blue-and-gold tiled panels and pointed motifs on the courtyard facade.
+ for(const side of [-1,1]){
+  for(let y=2.1;y<=8.2;y+=2.05){
+   box(side*10.1,y,42.0,5.0,.11,.14,M.turquoise);
+   box(side*10.1,y+.18,41.91,4.9,.045,.12,M.gold);
+  }
+  for(const z of [14,25,36]){
+   box(side*14.1,4.4,z,.15,6.6,3.3,M.turquoise);
+   box(side*14.0,7.85,z,.18,.18,3.5,M.gold);
+  }
+ }
+ // A marble-edged reflecting pool with a fountain and a few clipped garden beds.
+ box(0,.14,25,13,.28,7,M.gold);
+ box(0,.29,25,12.5,.12,6.5,M.turquoise);
+ const water=mesh(new THREE.PlaneGeometry(12.1,6.1),mat(0x4aa6a8,.14,.25,{transparent:true,opacity:.88}),0,.37,25);
+ water.rotation.x=-Math.PI/2;
+ cylinder(0,.75,25,.55,.75,.72,M.ivory,scene,32);
+ cylinder(0,1.18,25,.9,.9,.18,M.gold,scene,32);
+ for(const [x,z] of [[-14,12],[14,12],[-14,38],[14,38]]){
+  box(x,.14,z,5,.28,3,M.gold);
+  box(x,.3,z,4.7,.12,2.7,M.leaf);
+  cypress(x,z);
+ }
+ // Lanterns, carved-looking cornices and finials establish scale at courtyard level.
+ for(const [x,z] of [[-18,8],[18,8],[-18,43],[18,43]]){
+  cylinder(x,2.8,z,.065,.065,2.6,M.wood);
+  cylinder(x,4.2,z,.32,.38,.5,M.gold);
+  const lamp=new THREE.PointLight(0xffc57f,1.4,9);lamp.position.set(x,4.1,z);scene.add(lamp);
+ }
+ scene.updateMatrixWorld(true);
+}
 async function loadPalace(){
- const gltf=await loader.loadAsync('/assets/iranian-palace.glb');
- const root=gltf.scene;fitAsset(root,17,0,0,25);state.palace=root;
- console.info('CC0 palace model loaded',gltf.asset?.version||'glTF');return root;
+ try{
+  const gltf=await loader.loadAsync('/assets/iranian-palace.glb');
+  const root=gltf.scene;fitAsset(root,17,0,0,25);state.palace=root;
+  console.info('CC0 palace model loaded',gltf.asset?.version||'glTF');return root;
+ }catch(error){
+  console.error('Palace asset fetch failed; continuing with local fallback.',error);
+  createPalaceFallback();return null;
+ }
 }
 async function loadCarpet(){
  if(state.carpetLoading||state.carpetLoaded)return;
