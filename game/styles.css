@@ -32,4 +32,4 @@
 .look-zone{position:absolute;inset:0 95px 0 165px;pointer-events:auto;touch-action:none}
 @media(max-width:700px){.screen{justify-content:center;align-items:flex-end;padding:14px;background:linear-gradient(0deg,#081311f5 0%,#081311d9 55%,#08131124 100%)}.menu-card{padding:21px;border-radius:20px}.menu-card h1{font-size:42px;margin:9px 0 12px}.menu-card p{font-size:12px;line-height:1.9;margin-bottom:14px}.menu-meta{margin:12px 0 15px}.hud-top{top:9px;left:9px;right:9px}.hud-chip{font-size:10px;padding:7px 9px}.mission-card{top:57px;right:9px;width:230px;padding:9px 11px}.mission-card div:last-child{font-size:11px}.mobile-controls{display:block}.toast{top:24%;font-size:11px}.interaction-prompt{top:55%}.bottom{display:none}}
 
-.control-hint{position:absolute;bottom:15px;left:50%;transform:translateX(-50%);padding:8px 14px;border:1px solid #d9b57955;border-radius:12px;background:#101b1bd9;color:#eadac0;font-size:11px;white-space:nowrap;box-shadow:0 5px 25px #0005}body.pointer-locked,body.pointer-locked canvas{cursor:none!important}@media(max-width:700px){.control-hint{display:none}}
+@media(max-width:700px){}
