@@ -1,44 +1,70 @@
-const HTML = String.raw`<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="theme-color" content="#101a1d"><title>فرار از کوچه‌های تهران</title><link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700;800;900&display=swap" rel="stylesheet"><style>
-*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#111b1c;color:#f4e7d0;font-family:Vazirmatn,Tahoma,sans-serif;touch-action:none}canvas{display:block}#stage{position:fixed;inset:0}#shade{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 35%,#050b0db0 100%);z-index:2}#intro{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:20px;background:linear-gradient(130deg,#101c1df2,#241a14ed)}.panel{width:min(650px,100%);padding:clamp(22px,5vw,42px);border:1px solid #d5ad7255;border-radius:26px;background:#101b1bf0;box-shadow:0 25px 100px #0009}.k{color:#d8aa6b;font-size:12px;letter-spacing:2px;font-weight:800}.panel h1{font-size:clamp(32px,7vw,56px);line-height:1.2;margin:12px 0}.gold{color:#e8bc7c}.panel p{color:#c6c0b3;line-height:2;font-size:14px}.chips{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0}.chips span{border:1px solid #b78a5545;border-radius:30px;padding:7px 12px;color:#d9c4a4;font-size:11px}.start{border:0;border-radius:13px;padding:14px 28px;background:linear-gradient(120deg,#d9a25c,#9b6035);color:#17120e;font:800 15px Vazirmatn}#hud{position:fixed;inset:0;z-index:4;pointer-events:none;display:none}.top{position:absolute;top:14px;left:14px;right:14px;display:flex;justify-content:space-between;gap:8px}.pill,.objective,.bottom,#toast{background:#101a1bdc;border:1px solid #d9b27b55;border-radius:12px;padding:9px 13px;backdrop-filter:blur(12px);font-size:12px}.objective{position:absolute;top:65px;right:14px;width:min(300px,calc(100vw - 28px));line-height:1.9}.objective b{color:#e8bb7a}.bottom{position:absolute;bottom:15px;left:50%;transform:translateX(-50%);white-space:nowrap;color:#e8d6b8}#toast{position:absolute;bottom:65px;left:50%;transform:translateX(-50%);opacity:0;transition:.2s;white-space:nowrap}#mobile{position:fixed;inset:auto 0 20px;z-index:6;display:none;pointer-events:none;justify-content:space-between;padding:0 18px;align-items:end}#stick{width:120px;height:120px;border-radius:50%;background:#18252688;border:1px solid #e8c28b77;position:relative;pointer-events:auto;touch-action:none}#nub{position:absolute;width:46px;height:46px;left:37px;top:37px;border-radius:50%;background:#d6a86eaa;border:1px solid #ffe0ad}#actions{display:flex;flex-direction:column;gap:9px;pointer-events:auto}#actions button{border:1px solid #f0c98a88;background:#172324dd;color:#ffedcf;border-radius:50%;width:58px;height:58px;font:700 12px Vazirmatn}@media(max-width:700px){#mobile{display:flex}.bottom{bottom:155px}.pill{font-size:10px;padding:7px 9px}}
-</style></head><body><div id="stage"></div><div id="shade"></div><div id="intro"><div class="panel"><div class="k">یک ماجراجویی سه‌بعدی ایرانی</div><h1>فرار از<br><span class="gold">کوچه‌های تهران</span></h1><p>غروب شده و باید قبل از بسته‌شدن دروازه‌ی محله، خودت را به پرایدت برسانی. از حیاط عمارت قدیمی عبور کن، مسیر بازار را پیدا کن، کلید را بردار و از کوچه‌های پیچ‌درپیچ خارج شو.</p><div class="chips"><span>محیط سه‌بعدی</span><span>پیاده‌روی و رانندگی</span><span>کنترل لمسی و کیبورد</span></div><p><b class="gold">کنترل:</b> WASD یا جهت‌نما برای حرکت، ماوس برای چرخش دوربین، E برای تعامل و ورود/خروج. موبایل: جوی‌استیک و دکمه تعامل.</p><button class="start" id="start">شروع ماجراجویی</button></div></div><div id="hud"><div class="top"><div class="pill" id="mode">پیاده</div><div class="pill">تهران · ساعت ۱۸:۴۰</div><div class="pill" id="progress">مرحله ۱ از ۴</div></div><div class="objective" id="objective"><b>مأموریت اول</b><br>کلید ماشین را پیدا کن.</div><div class="bottom" id="hint">WASD حرکت · E تعامل · ماوس چرخش دوربین</div><div id="toast"></div></div><div id="mobile"><div id="stick"><div id="nub"></div></div><div id="actions"><button id="interact">تعامل</button><button id="look">نگاه</button></div></div>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
-<script>
-/* Boot UI independently of the 3D module: a failed CDN import must not leave Start inert. */
-(()=>{const start=document.getElementById('start');if(!start)return;start.addEventListener('click',()=>{const intro=document.getElementById('intro'),hud=document.getElementById('hud');if(intro)intro.style.display='none';if(hud)hud.style.display='block';const obj=document.getElementById('objective');if(obj)obj.innerHTML='<b>در حال آماده‌سازی</b><br>محیط بازی در حال بارگذاری است...';});window.addEventListener('error',e=>{const t=document.getElementById('toast');if(t){t.textContent='خطا در بارگذاری موتور سه‌بعدی؛ اتصال اینترنت را بررسی کن.';t.style.opacity=1;}});window.addEventListener('unhandledrejection',()=>{const t=document.getElementById('toast');if(t){t.textContent='بارگذاری یکی از فایل‌های بازی ناموفق بود.';t.style.opacity=1;}});})();
-</script>
-<script type="module">
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';import{GLTFLoader}from'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
-const mount=document.querySelector('#stage'),scene=new THREE.Scene();scene.background=new THREE.Color(0x9a7960);scene.fog=new THREE.FogExp2(0x9a7960,.011);const camera=new THREE.PerspectiveCamera(68,innerWidth/innerHeight,.1,400);const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;mount.appendChild(renderer.domElement);
-scene.add(new THREE.HemisphereLight(0xffdfbd,0x39464a,2));const sun=new THREE.DirectionalLight(0xffc58d,3);sun.position.set(-25,38,18);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-55;sun.shadow.camera.right=55;sun.shadow.camera.top=55;sun.shadow.camera.bottom=-55;scene.add(sun);
-const M={ground:new THREE.MeshStandardMaterial({color:0x9b8064,roughness:1}),stone:new THREE.MeshStandardMaterial({color:0x988675,roughness:.92}),wall:new THREE.MeshStandardMaterial({color:0xc2a27d,roughness:.9}),cream:new THREE.MeshStandardMaterial({color:0xd9c19a}),tile:new THREE.MeshStandardMaterial({color:0x167d82,roughness:.4}),dark:new THREE.MeshStandardMaterial({color:0x272b2a}),wood:new THREE.MeshStandardMaterial({color:0x583a29}),gold:new THREE.MeshStandardMaterial({color:0xb78a4f,metalness:.6,roughness:.3}),glass:new THREE.MeshStandardMaterial({color:0x253c42,metalness:.3,roughness:.17}),red:new THREE.MeshStandardMaterial({color:0x8e2520}),green:new THREE.MeshStandardMaterial({color:0x3c5a43})};
-function B(x,y,z,w,h,d,m,sh=true){let o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=sh;o.receiveShadow=true;scene.add(o);return o}function C(x,y,z,r1,r2,h,m,n=18){let o=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,n),m);o.position.set(x,y,z);o.castShadow=true;scene.add(o);return o}function P(x,z,w,d,m){let o=new THREE.Mesh(new THREE.PlaneGeometry(w,d),m);o.rotation.x=-Math.PI/2;o.position.set(x,.015,z);o.receiveShadow=true;scene.add(o);return o}
-P(0,0,180,180,M.ground);function house(x,z,w,d,h,alt=0){B(x,h/2,z,w,h,d,alt?M.cream:M.wall);B(x,h+.12,z,w+.45,.24,d+.45,M.dark);for(let xx=x-w/2+.65;xx<x+w/2-.2;xx+=1.65){B(xx,h*.48,z-d/2-.04,.72,1.55,.09,M.wood);B(xx,h*.48,z-d/2-.09,.5,1.25,.04,M.glass);B(xx,h*.48+.83,z-d/2-.1,.85,.12,.16,M.tile);B(xx,h*.48-.83,z-d/2-.1,.85,.12,.16,M.tile)}for(let xx=x-w/2+.7;xx<x+w/2-.3;xx+=1.5)B(xx,h+.3,z-d/2-.06,1.1,.12,.12,M.tile)}
-house(-11,-5,9,13,7,1);house(11,-8,10,12,8);house(-12,13,9,10,6);house(12,13,9,10,7);for(let z=-20;z<25;z+=8){house(-25,z,7,7,6);house(25,z,7,7,6)}
-for(let x=-7;x<=7;x+=3.5){B(x,2.3,-12,.22,4.6,.35,M.cream);B(x,4.65,-12,3.5,.22,.48,M.tile);let a=new THREE.Mesh(new THREE.TorusGeometry(1.55,.12,12,32,Math.PI),M.tile);a.rotation.z=Math.PI;a.position.set(x,3.55,-12.1);a.scale.y=1.2;scene.add(a)}
-for(let x=-8;x<=8;x+=2)for(let z=-10;z<=3;z+=2){let q=B(x,.035,z,1.92,.045,1.92,((x+z)%4===0)?M.cream:M.stone,false);q.rotation.y=Math.PI/4}
-C(0,.35,-3,2.1,2.1,.55,M.tile,32);C(0,.68,-3,1.55,1.55,.12,M.gold,32);C(0,1.1,-3,.18,.22,.8,M.cream);let water=new THREE.Mesh(new THREE.CircleGeometry(1.35,40),new THREE.MeshStandardMaterial({color:0x3c9b9b,roughness:.15,metalness:.2}));water.rotation.x=-Math.PI/2;water.position.set(0,.76,-3);scene.add(water);
-function rug(x,z){B(x,.07,z,2.8,.07,4.2,M.red,false);for(let i=-1;i<=1;i++)B(x+i*.82,.115,z,.035,.015,3.8,M.gold,false);B(x,.12,z,1.1,.02,1.8,M.gold,false)}rug(-4,-7);rug(4,-7);
-new GLTFLoader().load('https://tevy.dev/models/persian-wool-rug/v1/lod2.glb',g=>{let m=g.scene;m.scale.setScalar(.8);m.position.set(-4,.13,-7);scene.add(m)},undefined,()=>{});
-function tree(x,z){C(x,1.4,z,.22,.35,2.8,M.wood);for(let i=0;i<3;i++){let c=new THREE.Mesh(new THREE.ConeGeometry(1.25-i*.18,2.5,9),M.green);c.position.set(x,3.2+i*.7,z);c.castShadow=true;scene.add(c)}}for(let x of[-19,19])for(let z=-15;z<25;z+=7)tree(x,z);
-for(let x of[-7,7])for(let z of[-11,-4,4,12]){C(x,2.8,z,.055,.055,2.4,M.dark);let l=new THREE.PointLight(0xffb66b,2.2,9);l.position.set(x,2.5,z);scene.add(l);let o=new THREE.Mesh(new THREE.OctahedronGeometry(.22),M.gold);o.position.copy(l.position);scene.add(o)}
-for(let z=-18;z<35;z+=5){B(-4,2.1,z,3.5,4.2,3.2,M.wood);B(-4,4.25,z,4.1,.22,3.6,M.tile);B(4,2.1,z,3.5,4.2,3.2,M.wood);B(4,4.25,z,4.1,.22,3.6,M.tile)}P(0,30,16,75,new THREE.MeshStandardMaterial({color:0x51483e,roughness:1}));
-for(let z=-12;z<30;z+=6){let a=new THREE.Mesh(new THREE.TorusGeometry(2.1,.13,10,24,Math.PI),M.cream);a.rotation.z=Math.PI;a.position.set(0,4.2,z);a.scale.y=.7;scene.add(a)}
-for(let i=0;i<25;i++){let x=(i%2?1:-1)*(32+Math.random()*22),z=-12+Math.random()*90,h=7+Math.random()*22;B(x,h/2,z,7+Math.random()*7,h,7,M.dark,false)}
-const player=new THREE.Group();scene.add(player);player.position.set(0,0,8);const skin=new THREE.MeshStandardMaterial({color:0xb9825d}),shirt=new THREE.MeshStandardMaterial({color:0x344c50}),pants=new THREE.MeshStandardMaterial({color:0x282e31});let torso=new THREE.Mesh(new THREE.CapsuleGeometry(.34,.72,5,10),shirt);torso.position.y=1.25;player.add(torso);let head=new THREE.Mesh(new THREE.SphereGeometry(.24,16,12),skin);head.position.y=2.05;player.add(head);let hair=new THREE.Mesh(new THREE.SphereGeometry(.245,16,8,0,Math.PI*2,0,Math.PI*.52),M.dark);hair.position.y=2.13;player.add(hair);let limbs=[];function limb(x,y,len,mat){let p=new THREE.Group();p.position.set(x,y,0);let m=new THREE.Mesh(new THREE.CapsuleGeometry(.12,len-.16,4,8),mat);m.position.y=-len/2;p.add(m);player.add(p);limbs.push(p);return p}let aL=limb(-.43,1.62,.72,shirt),aR=limb(.43,1.62,.72,shirt),lL=limb(-.18,.78,.78,pants),lR=limb(.18,.78,.78,pants);
-const car=new THREE.Group();scene.add(car);car.position.set(0,0,30);car.rotation.y=Math.PI;let body=new THREE.Mesh(new THREE.BoxGeometry(2.05,.62,4.15),new THREE.MeshStandardMaterial({color:0x9da5a2,metalness:.72,roughness:.27}));body.position.y=.78;body.castShadow=true;car.add(body);let cabin=new THREE.Mesh(new THREE.BoxGeometry(1.68,.78,2.12),M.glass);cabin.position.set(0,1.38,.05);car.add(cabin);let roof=B(0,0,0,1,1,1,M.glass,false);roof.geometry.dispose();roof.geometry=new THREE.BoxGeometry(1.62,.12,1.65);roof.position.set(0,1.82,.12);car.add(roof);
-for(let z of[-.72,.85])for(let x of[-.88,.88]){let w=new THREE.Mesh(new THREE.CylinderGeometry(.39,.39,.2,24),M.dark);w.rotation.z=Math.PI/2;w.position.set(x,.48,z);car.add(w);let h=new THREE.Mesh(new THREE.CylinderGeometry(.19,.19,.205,16),M.gold);h.rotation.z=Math.PI/2;h.position.set(x*1.01,.48,z);car.add(h)}for(let x of[-.68,.68]){let f=new THREE.Mesh(new THREE.BoxGeometry(.42,.2,.08),new THREE.MeshStandardMaterial({color:0xffe6b3,emissive:0xffb75d,emissiveIntensity:1.5}));f.position.set(x,.86,-2.1);car.add(f);let t=new THREE.Mesh(new THREE.BoxGeometry(.35,.22,.08),new THREE.MeshStandardMaterial({color:0xb52118,emissive:0x8a1008}));t.position.set(x,.85,2.1);car.add(t)}
-let bumper=B(0,0,0,2.1,.16,.14,M.dark,false);bumper.position.set(0,.55,-2.13);car.add(bumper);let b2=bumper.clone();b2.position.z=2.13;car.add(b2);
-house(-13,50,8,8,7);house(13,50,8,8,7);B(0,4,50,13,.4,1,M.cream);B(0,7.1,49.35,5,.7,.25,M.tile);
-const sign=document.createElement('canvas');sign.width=512;sign.height=128;let cx=sign.getContext('2d');cx.fillStyle='#153d3d';cx.fillRect(0,0,512,128);cx.fillStyle='#f0d2a0';cx.font='bold 54px sans-serif';cx.textAlign='center';cx.fillText('خروجی محله',256,82);let st=new THREE.Mesh(new THREE.PlaneGeometry(4.8,1.2),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(sign)}));st.position.set(0,7.15,49.2);scene.add(st);
-const key=new THREE.Group();key.position.set(5,.7,1);scene.add(key);let kr=new THREE.Mesh(new THREE.TorusGeometry(.22,.055,8,18),M.gold);kr.rotation.x=Math.PI/2;key.add(kr);let ks=new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,.55,8),M.gold);ks.rotation.z=Math.PI/2;key.add(ks);
-const blocks=[{x:-9,z:8,w:1,d:34},{x:9,z:8,w:1,d:34},{x:0,z:-16,w:18,d:1},{x:0,z:58,w:18,d:1}];function blocked(p){return blocks.some(c=>Math.abs(p.x-c.x)<c.w/2+.55&&Math.abs(p.z-c.z)<c.d/2+.55)}
-let hasKey=false,entered=false,stage=0,done=false,angle=0,pitch=.2,velocity=0,steer=0,walk=0;const keys={};addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(e.key.toLowerCase()))e.preventDefault();if(e.key.toLowerCase()==='e')interact()});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
-let dragging=false,lx=0,ly=0;renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'){dragging=true;lx=e.clientX;ly=e.clientY;renderer.domElement.setPointerCapture(e.pointerId)}});renderer.domElement.addEventListener('pointerup',()=>dragging=false);renderer.domElement.addEventListener('pointermove',e=>{if(dragging){angle-=(e.clientX-lx)*.004;pitch=THREE.MathUtils.clamp(pitch+(e.clientY-ly)*.002,-.1,.65);lx=e.clientX;ly=e.clientY}});
-let joy={x:0,y:0};let stick=document.querySelector('#stick'),nub=document.querySelector('#nub');stick.addEventListener('pointerdown',e=>{stick.setPointerCapture(e.pointerId);joyMove(e)});stick.addEventListener('pointermove',e=>{if(e.buttons)joyMove(e)});stick.addEventListener('pointerup',()=>{joy={x:0,y:0};nub.style.transform='translate(0,0)'});function joyMove(e){let r=stick.getBoundingClientRect(),dx=e.clientX-r.left-r.width/2,dy=e.clientY-r.top-r.height/2,k=Math.min(1,48/(Math.hypot(dx,dy)||1));joy={x:dx*k/48,y:dy*k/48};nub.style.transform='translate('+joy.x*38+'px,'+joy.y*38+'px)'}
-function toast(t){let el=document.querySelector('#toast');el.textContent=t;el.style.opacity=1;clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.style.opacity=0,2200)}function objective(t,s,n){document.querySelector('#objective').innerHTML='<b>'+t+'</b><br>'+s;document.querySelector('#progress').textContent='مرحله '+n+' از ۴'}
-function interact(){if(!entered){if(player.position.distanceTo(car.position)<4){if(!hasKey)toast('اول باید کلید پراید را پیدا کنی.');else{entered=true;player.visible=false;document.querySelector('#mode').textContent='داخل پراید · رانندگی';document.querySelector('#hint').textContent='W حرکت · S ترمز/عقب · A/D فرمان · E خروج';toast('موتور روشن شد؛ از دروازه خارج شو!')}}else if(player.position.distanceTo(new THREE.Vector3(5,0,1))<3&&!hasKey){hasKey=true;objective('کلید پیدا شد','به پراید نقره‌ای برس و سوار شو.',3);toast('کلید پراید را برداشتی!')}else toast('چیزی برای تعامل نزدیکت نیست.')}else{entered=false;player.visible=true;player.position.copy(car.position).add(new THREE.Vector3(2,0,0));document.querySelector('#mode').textContent='پیاده';document.querySelector('#hint').textContent='WASD حرکت · E تعامل · ماوس چرخش دوربین'}}
-document.querySelector('#start').onclick=()=>{document.querySelector('#intro').style.display='none';document.querySelector('#hud').style.display='block';objective('مأموریت اول','از حیاط عمارت عبور کن و کلید را کنار حوض بردار.',1);toast('به کوچه‌های قدیمی خوش آمدی.')};document.querySelector('#interact').onclick=interact;document.querySelector('#look').onclick=()=>angle+=.6;
-const clock=new THREE.Clock();function animate(){requestAnimationFrame(animate);let dt=Math.min(clock.getDelta(),.035);if(document.querySelector('#intro').style.display==='none'&&!done){let f=(keys.w||keys.arrowup?-1:0)+(keys.s||keys.arrowdown?1:0)-joy.y,s=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+joy.x;if(!entered){if(Math.abs(f)+Math.abs(s)>.05){let dx=(Math.sin(angle)*f+Math.cos(angle)*s)*4.3*dt,dz=(Math.cos(angle)*f-Math.sin(angle)*s)*4.3*dt,n=player.position.clone();n.x+=dx;n.z+=dz;if(!blocked(n)){player.position.copy(n);player.rotation.y=Math.atan2(dx,dz);walk+=dt*10;lL.rotation.x=Math.sin(walk)*.55;lR.rotation.x=-Math.sin(walk)*.55;aL.rotation.x=-Math.sin(walk)*.4;aR.rotation.x=Math.sin(walk)*.4}}else{lL.rotation.x*=.8;lR.rotation.x*=.8;aL.rotation.x*=.8;aR.rotation.x*=.8}if(stage===0&&player.position.z<2){stage=1;objective('مأموریت دوم','از حیاط عبور کن و کلید را پیدا کن.',2)}if(!hasKey&&player.position.distanceTo(new THREE.Vector3(5,0,1))<1.6)toast('کلید را با E بردار.')}else{velocity=THREE.MathUtils.damp(velocity,f*9,2.2,dt);steer=THREE.MathUtils.damp(steer,s,5,dt);car.rotation.y+=steer*velocity*.035*dt;let n=car.position.clone();n.x+=Math.sin(car.rotation.y)*velocity*dt;n.z+=Math.cos(car.rotation.y)*velocity*dt;if(!blocked(n))car.position.copy(n);else velocity*=-.2;for(let w of car.children)if(w.geometry?.type==='CylinderGeometry')w.rotation.x+=velocity*dt*2;if(car.position.z>43){done=true;objective('فرار موفق','از محله خارج شدی. پایان مرحله‌ی اول ماجراجویی!',4);toast('با پراید از محله خارج شدی!');document.querySelector('#hint').textContent='مرحله با موفقیت تمام شد.'}}key.rotation.y+=dt*1.5;key.position.y=.7+Math.sin(clock.elapsedTime*2)*.12}
-let target=entered?car.position:player.position,dist=entered?10:7,desired=new THREE.Vector3(target.x+Math.sin(angle)*dist,target.y+(entered?4.6:3.3)+pitch*3,target.z+Math.cos(angle)*dist);camera.position.lerp(desired,1-Math.exp(-4*dt));camera.lookAt(target.x,target.y+(entered?1.1:1.3),target.z);renderer.render(scene,camera)}animate();addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.7))});
-</script></body></html>`;
-export default {async fetch(request){const u=new URL(request.url);if(u.pathname==='/health')return Response.json({ok:true,game:'koochehaye-tehran',version:'2.0.0'});return new Response(HTML,{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'strict-origin-when-cross-origin'}})}};
+const REPO = "https://raw.githubusercontent.com/qvshekld-droid/AHM/main/game";
+const CHARACTER = "https://raw.githubusercontent.com/Silent-Galaxy/SilentWorld/main/public/models/explorer.glb";
+const CARPET = "https://raw.githubusercontent.com/OtroMigala/the-living-book/main/assets-src/persian_malayer_carpet.glb";
+const TEXTURE_BASE = "https://raw.githubusercontent.com/Silent-Galaxy/SilentWorld/main/public/textures/";
+const TEXTURES = new Set([
+  "red_brick_03_diff_1k.jpg",
+  "red_brick_03_nor_gl_1k.jpg",
+  "asphalt_02_diff_1k.jpg",
+  "asphalt_02_nor_gl_1k.jpg"
+]);
+function mime(path) {
+  if (path.endsWith(".html")) return "text/html; charset=utf-8";
+  if (path.endsWith(".css")) return "text/css; charset=utf-8";
+  if (path.endsWith(".js")) return "text/javascript; charset=utf-8";
+  if (path.endsWith(".glb")) return "model/gltf-binary";
+  if (path.endsWith(".jpg") || path.endsWith(".jpeg")) return "image/jpeg";
+  if (path.endsWith(".json")) return "application/json; charset=utf-8";
+  return "application/octet-stream";
+}
+async function proxy(request, upstreamUrl, cacheTtl=86400) {
+  const upstream = await fetch(upstreamUrl, {
+    method: request.method === "HEAD" ? "HEAD" : "GET",
+    headers: request.headers.has("range") ? { range: request.headers.get("range") } : {},
+    cf: { cacheTtl, cacheEverything: true }
+  });
+  const headers = new Headers(upstream.headers);
+  const p = new URL(upstreamUrl).pathname;
+  headers.set("content-type", mime(p));
+  headers.set("cache-control", "public, max-age=" + cacheTtl + ", immutable");
+  headers.set("x-content-type-options", "nosniff");
+  headers.set("access-control-allow-origin", "*");
+  headers.delete("content-encoding");
+  return new Response(upstream.body, { status: upstream.status, statusText: upstream.statusText, headers });
+}
+export default {
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      return new Response("Method Not Allowed", { status: 405 });
+    }
+    if (url.pathname === "/health") {
+      return Response.json({ ok: true, game: "tehran-alleys", version: "3.0.0", assets: ["cc0-character", "cc-by-persian-carpet", "pbr-textures"] }, {
+        headers: { "cache-control": "no-store" }
+      });
+    }
+    if (url.pathname === "/" || url.pathname === "/index.html") {
+      return proxy(request, REPO + "/index.html", 60);
+    }
+    if (url.pathname === "/styles.css") return proxy(request, REPO + "/styles.css");
+    if (url.pathname === "/src/main.js") return proxy(request, REPO + "/src/main.js");
+    if (url.pathname === "/CREDITS.md") return proxy(request, REPO + "/CREDITS.md");
+    if (url.pathname === "/assets/explorer.glb") return proxy(request, CHARACTER, 604800);
+    if (url.pathname === "/assets/persian-malayer-carpet.glb") return proxy(request, CARPET, 604800);
+    if (url.pathname.startsWith("/assets/textures/")) {
+      const file = decodeURIComponent(url.pathname.slice("/assets/textures/".length));
+      if (!TEXTURES.has(file) || file.includes("/") || file.includes("..")) {
+        return new Response("Asset not found", { status: 404 });
+      }
+      return proxy(request, TEXTURE_BASE + encodeURIComponent(file), 604800);
+    }
+    if (url.pathname.startsWith("/vendor/")) {
+      const path = url.pathname.slice("/vendor/".length);
+      if (!path || path.includes("..") || path.includes("\\") || path.startsWith("/")) {
+        return new Response("Invalid vendor path", { status: 400 });
+      }
+      return proxy(request, "https://cdn.jsdelivr.net/npm/three@0.160.0/" + path, 604800);
+    }
+    return new Response("Not Found", { status: 404 });
+  }
+};
