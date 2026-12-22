@@ -158,6 +158,7 @@ function fallbackCharacter(){
 async function loadCharacter(){
  try{
   const gltf=await loader.loadAsync('/assets/explorer.glb'),model=gltf.scene;
+  state.playerModel=model;
   model.updateMatrixWorld(true);const bounds=new THREE.Box3().setFromObject(model),size=bounds.getSize(new THREE.Vector3()),scale=1.76/Math.max(.01,size.y);
   model.scale.setScalar(scale);model.position.y=-bounds.min.y*scale;model.rotation.y=Math.PI;
   model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
