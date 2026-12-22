@@ -103,6 +103,16 @@
       console.error('[game]', msg);
     });
   </script>
-  <script type="module" src="/src/main.js"></script>
+  <script>
+    const gameModule = document.createElement('script');
+    gameModule.type = 'module';
+    gameModule.src = '/src/main.js';
+    gameModule.onerror = () => {
+      document.getElementById('boot-screen').classList.add('hidden');
+      document.getElementById('error-screen').classList.remove('hidden');
+      document.getElementById('error-message').textContent = 'فایل موتور سه‌بعدی یا یکی از ماژول‌ها بارگذاری نشد. اتصال را بررسی و دوباره تلاش کن.';
+    };
+    document.body.appendChild(gameModule);
+  </script>
 </body>
 </html>
