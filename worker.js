@@ -44,15 +44,15 @@ export default {
       return new Response("Method Not Allowed", { status: 405 });
     }
     if (url.pathname === "/health") {
-      return Response.json({ ok: true, game: "tehran-alleys", version: "3.1.0", assets: ["cc0-character", "cc-by-persian-carpet", "cc-by-marquetry-table", "cc-by-candle-holder", "pbr-textures"] }, {
+      return Response.json({ ok: true, game: "tehran-alleys", version: "3.1.1", assets: ["cc0-character", "cc-by-persian-carpet", "cc-by-marquetry-table", "cc-by-candle-holder", "pbr-textures"] }, {
         headers: { "cache-control": "no-store" }
       });
     }
     if (url.pathname === "/" || url.pathname === "/index.html") {
-      return proxy(request, REPO + "/index.html?build=3.1.0", 60);
+      return proxy(request, REPO + "/index.html?build=3.1.1", 60);
     }
-    if (url.pathname === "/styles.css") return proxy(request, REPO + "/styles.css?build=3.1.0", 3600);
-    if (url.pathname === "/src/main.js") return proxy(request, REPO + "/src/main.js?build=3.1.0", 60);
+    if (url.pathname === "/styles.css") return proxy(request, REPO + "/styles.css?build=3.1.1", 3600);
+    if (url.pathname === "/src/main.js") return proxy(request, REPO + "/src/main.js?build=3.1.1", 60);
     if (url.pathname === "/CREDITS.md") return proxy(request, REPO + "/CREDITS.md");
     if (url.pathname === "/assets/explorer.glb") return proxy(request, CHARACTER, 604800);
     if (url.pathname === "/assets/persian-malayer-carpet.glb") return proxy(request, CARPET, 604800);
