@@ -72,7 +72,7 @@ function makeRoom(){
  // heater
  heater=new THREE.Group();heater.position.set(-5.4,0,2.8);scene.add(heater);
  const hbase=new THREE.Mesh(new THREE.BoxGeometry(1.1,1.3,.7),mat(0x59616a));hbase.position.y=.68;hbase.castShadow=true;heater.add(hbase);
- const grill=new THREE.Mesh(new THREE.BoxGeometry(.78,.68,.08, new THREE.MeshBasicMaterial({color:0xffffff})));grill.position.set(0,.68,.38);grill.material=mat(0x20252c);heater.add(grill);
+ const grill=new THREE.Mesh(new THREE.BoxGeometry(.78,.68,.08));grill.position.set(0,.68,.38);grill.material=mat(0x20252c);heater.add(grill);
  for(let i=-2;i<=2;i++){const sl=new THREE.Mesh(new THREE.BoxGeometry(.08,.58,.04),mat(0x89939b));sl.position.set(i*.14,.68,.44);heater.add(sl)}
  sphere(.13,mat(0x777777),.0,.22,.38).position.set(-5.4,.22,3.18);
  // exit door on far wall, door opening visual
