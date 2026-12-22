@@ -200,10 +200,10 @@ function playCharacter(name){
   }
 }
 const IRANIAN_CARS = {
-  pride131:{name:'پراید ۱۳۱',width:1.68,height:1.40,length:3.90,color:0xe9edf0,trim:0x26313a,style:'compact',roof:1.31,accel:12.5,maxSpeed:36},
-  peugeot405:{name:'پژو ۴۰۵ GLX',width:1.78,height:1.42,length:4.40,color:0xb8c3ce,trim:0x202832,style:'sedan',roof:1.35,accel:15.5,maxSpeed:44},
-  paykan:{name:'پیکان کلاسیک',width:1.72,height:1.44,length:4.15,color:0x7d2637,trim:0xd9d4c8,style:'classic',roof:1.34,accel:11.2,maxSpeed:33},
-  nissanAbi:{name:'نیسان آبی زامیاد',width:1.92,height:1.85,length:4.65,color:0x1762b9,trim:0xf0f0ee,style:'pickup',roof:1.52,accel:14,maxSpeed:38}
+  pride131:{name:'پراید ۱۳۱',width:1.68,height:1.40,length:3.90,color:0xe9edf0,trim:0x26313a,style:'compact',roof:1.31,accel:3.9,maxSpeed:36},
+  peugeot405:{name:'پژو ۴۰۵ GLX',width:1.78,height:1.42,length:4.40,color:0xb8c3ce,trim:0x202832,style:'sedan',roof:1.35,accel:4.6,maxSpeed:44},
+  paykan:{name:'پیکان کلاسیک',width:1.72,height:1.44,length:4.15,color:0x7d2637,trim:0xd9d4c8,style:'classic',roof:1.34,accel:3.5,maxSpeed:33},
+  nissanAbi:{name:'نیسان آبی زامیاد',width:1.92,height:1.85,length:4.65,color:0x1762b9,trim:0xf0f0ee,style:'pickup',roof:1.52,accel:3.3,maxSpeed:38}
 };
 function addCarLine(parent,points,color=0x343b40,opacity=.9){
   const geometry=new THREE.BufferGeometry().setFromPoints(points.map(p=>new THREE.Vector3(p[0],p[1],p[2])));
@@ -572,7 +572,7 @@ function updateDrive(dt){
     if(v.speed<-.35){v.speed=Math.min(0,v.speed+17*dt);v.braking=true;}
     else{v.speed=Math.min(v.maxSpeed,v.speed+v.accel*dt);v.throttle=1;}
   }else if(reverse){
-    if(v.speed>.35){v.speed=Math.max(0,v.speed-20*dt);v.braking=true;}
+    if(v.speed>.35){v.speed=Math.max(0,v.speed-8.5*dt);v.braking=true;}
     else{v.speed=Math.max(-7,v.speed-5.8*dt);v.throttle=.55;}
   }else v.speed=THREE.MathUtils.damp(v.speed,0,1.35,dt);
   if(handbrake){v.speed=THREE.MathUtils.damp(v.speed,0,10,dt);v.braking=Math.abs(v.speed)>.2;}
