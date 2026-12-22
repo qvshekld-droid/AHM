@@ -18,7 +18,8 @@ const fill=new THREE.DirectionalLight(0x9bb7c2,.55);fill.position.set(20,25,-20)
 
 const mat=(color,roughness=.8,metalness=0,extra={})=>new THREE.MeshStandardMaterial({color,roughness,metalness,...extra});
 const M={ivory:mat(0xe4d2ad,.84),plaster:mat(0xc5a783,.92),wood:mat(0x503322,.68),turquoise:mat(0x16777b,.38,.1),blue:mat(0x1e5266,.42,.1),gold:mat(0xb58a4c,.27,.68),stone:mat(0x81766a,.93),dark:mat(0x272b2a,.9),glass:mat(0x304c52,.17,.22,{transparent:true,opacity:.88}),leaf:mat(0x34563b,.92),red:mat(0x8a2734,.95)};
-const loader=new GLTFLoader(), textureLoader=new THREE.TextureLoader(), obstacles=[], interactables=[];\nfunction zellijTexture(){
+const loader=new GLTFLoader(), textureLoader=new THREE.TextureLoader(), obstacles=[], interactables=[];
+function zellijTexture(){
  const c=document.createElement('canvas');c.width=c.height=1024;const g=c.getContext('2d');
  g.fillStyle='#135d67';g.fillRect(0,0,1024,1024);
  for(let y=0;y<1024;y+=128)for(let x=0;x<1024;x+=128){
