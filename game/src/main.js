@@ -35,11 +35,13 @@ const collisionBoxes = [];
 const vehicles = [];
 const state = {
   ready:false, started:false, mode:'walk', keys:new Set(),
-  player:new THREE.Vector3(0,0,-13), yaw:0, pitch:.16,
+  player:new THREE.Vector3(0,0,-14), yaw:0, pitch:.16, cameraOffset:0,
   joyX:0, joyY:0, sprint:false, hasKey:false,
   activeVehicle:null, prompt:null, elapsed:0, stepClock:0,
   mixer:null, actions:{}, audio:null, master:null,
-  engineOsc:null, engineGain:null, finish:false
+  engineOsc:null, engineGain:null, engineOsc2:null, engineGain2:null,
+  ambienceSource:null, ambienceGain:null, waterOsc:null, waterGain:null,
+  finish:false
 };
 let playerRig = null;
 let keyModel = null;
@@ -120,37 +122,22 @@ function addFountain(x,z,scale=1){
   addCollision(x,z,8*scale,8*scale);
 }
 function createEnvironment(){
-  const ground=addMesh(new THREE.PlaneGeometry(460,460),M.grass,0,-.2,36);ground.rotation.x=-Math.PI/2;
-  const paving=pavingTexture();plane(0,3,86,86,paving);plane(0,86,38,116,paving);
-  plane(0,94,15,116,mat(0x30363a,.95));
-  for(const [x,z,w,d] of [[-31,-10,1.4,57],[31,-10,1.4,57],[-22,31,20,1.35],[22,31,20,1.35]])addHedge(x,z,w,d);
-  for(const x of [-26,-18,18,26])for(const z of [-25,25])addTree(x,z,1.2);
-  for(const x of [-30,30])for(let z=-5;z<115;z+=18)addTree(x,z,1.06);
-  for(const x of [-16,16])for(let z=-28;z<119;z+=17)addLamp(x,z);
-  addFountain(-17,-5,1.12);
-  for(const x of [-22,22]){
-    box(x,.15,18,8,.3,18,M.marble);box(x,.34,18,7.5,.16,17.5,M.hedge);
-    for(let i=0;i<7;i++)addMesh(new THREE.SphereGeometry(.22,12,10),mat(i%2?0xa64a52:0xd9b96d,.7),x-2.8+i*.92,.72,18+Math.sin(i)*2);
-  }
-  for(let z=39;z<118;z+=12)for(const x of [-10.5,10.5]){
-    cylinder(x,2.7,z,.45,.56,5.4,M.pale,scene,20);
-    cylinder(x,5.55,z,.74,.78,.28,M.gold,scene,20);box(x,5.8,z,1.35,.2,1.35,M.pale);
-  }
-  for(const x of [-12,12]){
-    box(x,7,128,2,14,2,M.pale);box(x,13.2,128,2.4,.38,2.3,M.gold);
-    box(x,3.5,127.6,1.5,.28,2.2,M.tile);
-  }
-  const arch=addMesh(new THREE.TorusGeometry(11,.6,18,72,Math.PI),M.pale,0,13.2,127.3);
-  arch.rotation.z=Math.PI;arch.scale.y=1.1;box(0,15,127,23,.5,2.8,M.gold);
+  const ground=addMesh(new THREE.PlaneGeometry(300,300),M.grass,0,-.22,55);ground.rotation.x=-Math.PI/2;
+  const paving=pavingTexture();plane(0,0,64,64,paving);plane(0,90,30,118,paving);plane(0,90,13,120,mat(0x30363a,.96));
+  const laneMark=mat(0xe4ddca,.78);
+  for(let z=32;z<151;z+=10)box(0,.026,z,.16,.026,4.4,laneMark);
+  for(const x of [-15,15])box(x,.08,91,.16,.16,118,laneMark);
+  for(const x of [-9,-3,3,9]){box(x,.025,47,3.8,.025,9,laneMark);box(x-1.9,.025,47,.08,.025,9,laneMark);box(x+1.9,.025,47,.08,.025,9,laneMark);}
   collisionBoxes.push(
-    {x:-29,z:0,hx:1.1,hz:29},{x:29,z:0,hx:1.1,hz:29},
-    {x:0,z:-29,hx:29,hz:1.1},{x:-20,z:29,hx:9,hz:1.1},{x:20,z:29,hx:9,hz:1.1}
+    {x:-29.4,z:0,hx:.85,hz:28.4},{x:29.4,z:0,hx:.85,hz:28.4},
+    {x:0,z:-29.4,hx:28.6,hz:.85},
+    {x:-19.7,z:29.4,hx:9.4,hz:.85},{x:19.7,z:29.4,hx:9.4,hz:.85}
   );
-  for(let i=0;i<24;i++){
-    const x=(i%2?1:-1)*(65+Math.random()*45),z=80+Math.random()*100,h=12+Math.random()*34;
-    const tower=box(x,h/2,z,12+Math.random()*12,h,12+Math.random()*12,mat(0x777a79,.92));
-    tower.castShadow=false;
+  for(const side of [-1,1]){
+    for(let z=62;z<151;z+=22){const x=side*20.5;addTree(x,z,.95);addLamp(side*16.5,z);}
+    for(let z=57;z<153;z+=28){const curb=box(side*18.6,.18,z,1.1,.36,16,M.marble);curb.castShadow=false;}
   }
+  const water=addMesh(new THREE.PlaneGeometry(3.2,32),M.water,-22,.035,22);water.rotation.x=-Math.PI/2;
 }
 function normalizeVehicle(model,targetLength=4.55){
   model.updateMatrixWorld(true);let bounds=new THREE.Box3().setFromObject(model),size=bounds.getSize(new THREE.Vector3());
@@ -161,35 +148,26 @@ function normalizeVehicle(model,targetLength=4.55){
   return {width:size.x*scale,length:targetLength};
 }
 async function loadPalace(){
-  const sources=['/assets/palace-arabian.glb','/assets/palace-versailles.glb'];let last=null;
-  for(const url of sources){
-    try{
-      const gltf=await loader.loadAsync(url),model=gltf.scene;model.updateMatrixWorld(true);
-      const bounds=new THREE.Box3().setFromObject(model),size=bounds.getSize(new THREE.Vector3());
-      const factor=58/Math.max(size.x,size.z);model.scale.setScalar(factor);model.updateMatrixWorld(true);
-      const scaled=new THREE.Box3().setFromObject(model),center=scaled.getCenter(new THREE.Vector3());
-      model.position.set(-center.x,-scaled.min.y,-center.z);
-      model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
-      scene.add(model);console.info('Palace GLB loaded',url);return model;
-    }catch(error){last=error;console.warn('Palace source unavailable',url,error);}
-  }
-  throw new Error('مدل قصر بارگذاری نشد: '+(last?.message||'منبع در دسترس نیست'));
+  const gltf=await loader.loadAsync('/assets/imperial-palace.glb'),model=gltf.scene;
+  model.updateMatrixWorld(true);const bounds=new THREE.Box3().setFromObject(model),size=bounds.getSize(new THREE.Vector3());
+  model.scale.setScalar(58/Math.max(size.x,size.z));model.updateMatrixWorld(true);
+  const scaled=new THREE.Box3().setFromObject(model),center=scaled.getCenter(new THREE.Vector3());
+  model.position.set(-center.x,-scaled.min.y,-center.z);
+  model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
+  scene.add(model);console.info('Imperial Palace and Garden GLB loaded',size.toArray());return model;
 }
 async function loadCharacter(){
-  const gltf=await loader.loadAsync('/assets/explorer.glb'),model=gltf.scene;
+  const gltf=await loader.loadAsync('/assets/character-scout.glb'),model=gltf.scene;
   model.updateMatrixWorld(true);const bounds=new THREE.Box3().setFromObject(model);
   const scale=1.78/Math.max(.001,bounds.getSize(new THREE.Vector3()).y);
-  model.scale.setScalar(scale);model.position.y=-bounds.min.y*scale;model.rotation.y=Math.PI;
+  model.scale.setScalar(scale);model.position.y=-bounds.min.y*scale;model.rotation.y=0;
   model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
   const group=new THREE.Group();group.add(model);
-  if(gltf.animations?.length){
-    const clips=gltf.animations,find=r=>clips.find(c=>r.test(c.name));
-    const idle=find(/idle|stand/i)||clips[0],walk=find(/walk|move/i)||idle,run=find(/run|sprint/i)||walk;
-    state.mixer=new THREE.AnimationMixer(model);
-    state.actions={idle:state.mixer.clipAction(idle),walk:state.mixer.clipAction(walk),run:state.mixer.clipAction(run)};
-    playCharacter('idle');
-  }
-  return group;
+  const find=r=>gltf.animations.find(c=>r.test(c.name));
+  const idle=find(/idle/i),walk=find(/walk/i),run=find(/run/i),grasp=find(/grasp/i);
+  state.mixer=new THREE.AnimationMixer(model);
+  state.actions={idle:idle?state.mixer.clipAction(idle):null,walk:walk?state.mixer.clipAction(walk):null,run:run?state.mixer.clipAction(run):null,grasp:grasp?state.mixer.clipAction(grasp):null};
+  if(state.actions.idle)playCharacter('idle');return group;
 }
 function playCharacter(name){
   if(!state.mixer||!state.actions[name])return;const next=state.actions[name];
@@ -198,12 +176,22 @@ function playCharacter(name){
   }
 }
 async function loadVehicle(path,name,position){
-  const gltf=await loader.loadAsync(path),model=gltf.scene,measured=normalizeVehicle(model);
+  const gltf=await loader.loadAsync(path),model=gltf.scene,measured=normalizeVehicle(model,4.55);
   const group=new THREE.Group();group.add(model);group.position.set(position.x,0,position.z);
-  group.rotation.y=position.yaw||0;group.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
-  scene.add(group);
-  const vehicle={name,group,model,speed:0,length:measured.length,width:Math.max(1.9,measured.width),home:{x:position.x,z:position.z,yaw:position.yaw||0}};
-  vehicles.push(vehicle);console.info('Full vehicle GLB loaded',name,measured);return vehicle;
+  group.rotation.y=position.yaw||0;model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});scene.add(group);
+  const mixer=new THREE.AnimationMixer(model),actions={};
+  for(const clip of gltf.animations)actions[clip.name.toLowerCase()]=mixer.clipAction(clip);
+  const wheel=actions['wheel-roll'];if(wheel){wheel.setLoop(THREE.LoopRepeat,Infinity);wheel.play();wheel.paused=true;}
+  const steering=actions.steer;if(steering){steering.setLoop(THREE.LoopPingPong,Infinity);steering.play();steering.paused=true;}
+  const vehicle={name,group,model,mixer,actions,gltf,speed:0,steer:0,doorTimer:0,length:measured.length,width:Math.max(1.9,measured.width),home:{x:position.x,z:position.z,yaw:position.yaw||0}};
+  vehicles.push(vehicle);console.info('Animated vehicle GLB loaded',name,measured,gltf.animations.map(c=>c.name));return vehicle;
+}
+function playVehicleClip(vehicle,name){
+  const action=vehicle?.actions?.[name];if(!action)return;
+  action.reset();action.setLoop(THREE.LoopOnce,1);action.clampWhenFinished=true;action.paused=false;action.play();return action;
+}
+function playDoor(vehicle,opening){
+  playVehicleClip(vehicle,opening?'door-open':'door-close');vehicle.doorTimer=opening?0.72:0;
 }
 function buildKey(){
   const group=new THREE.Group(),gold=new THREE.MeshPhysicalMaterial({color:0xc9a25d,metalness:.78,roughness:.22});
@@ -211,33 +199,54 @@ function buildKey(){
   const shaft=addMesh(new THREE.CylinderGeometry(.045,.045,.72,12),gold,.4,0,0,group);shaft.rotation.z=Math.PI/2;
   for(let i=0;i<3;i++)addMesh(new THREE.BoxGeometry(.13,.16,.07),gold,.64+i*.12,-.17,0,group);
   const glow=new THREE.PointLight(0xffd27d,2.1,6);glow.position.set(0,.4,0);group.add(glow);
-  group.position.set(0,.8,8);scene.add(group);keyModel=group;
+  group.position.set(0,.8,10);scene.add(group);keyModel=group;
 }
 function initAudio(){
-  if(state.audio)return;const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
-  const ctx=new AC();state.audio=ctx;const master=ctx.createGain();master.gain.value=.28;master.connect(ctx.destination);state.master=master;
-  const engine=ctx.createOscillator(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();
-  engine.type='sawtooth';engine.frequency.value=44;filter.type='lowpass';filter.frequency.value=120;gain.gain.value=.006;
-  engine.connect(filter);filter.connect(gain);gain.connect(master);engine.start();state.engineOsc=engine;state.engineGain=gain;
-  const length=ctx.sampleRate*3,buffer=ctx.createBuffer(1,length,ctx.sampleRate),data=buffer.getChannelData(0);
-  for(let i=0;i<length;i++)data[i]=(Math.random()*2-1)*.18;
-  const noise=ctx.createBufferSource();noise.buffer=buffer;noise.loop=true;const low=ctx.createBiquadFilter();low.type='lowpass';low.frequency.value=260;
-  const ambient=ctx.createGain();ambient.gain.value=.035;noise.connect(low);low.connect(ambient);ambient.connect(master);noise.start();
+  if(state.audio){if(state.audio.state==='suspended')state.audio.resume();return;}
+  const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+  const ctx=new AC();state.audio=ctx;
+  const master=ctx.createGain();master.gain.value=.5;master.connect(ctx.destination);state.master=master;
+  const engine=ctx.createOscillator(),engineFilter=ctx.createBiquadFilter(),engineGain=ctx.createGain();
+  engine.type='sawtooth';engine.frequency.value=44;engineFilter.type='lowpass';engineFilter.frequency.value=185;engineGain.gain.value=.0001;
+  engine.connect(engineFilter);engineFilter.connect(engineGain);engineGain.connect(master);engine.start();
+  const engine2=ctx.createOscillator(),engine2Filter=ctx.createBiquadFilter(),engine2Gain=ctx.createGain();
+  engine2.type='triangle';engine2.frequency.value=91;engine2Filter.type='lowpass';engine2Filter.frequency.value=310;engine2Gain.gain.value=.0001;
+  engine2.connect(engine2Filter);engine2Filter.connect(engine2Gain);engine2Gain.connect(master);engine2.start();
+  state.engineOsc=engine;state.engineGain=engineGain;state.engineOsc2=engine2;state.engineGain2=engine2Gain;
+  const noiseBuffer=ctx.createBuffer(1,ctx.sampleRate*3,ctx.sampleRate),noiseData=noiseBuffer.getChannelData(0);
+  for(let i=0;i<noiseData.length;i++)noiseData[i]=(Math.random()*2-1)*.2;
+  const wind=ctx.createBufferSource();wind.buffer=noiseBuffer;wind.loop=true;
+  const windFilter=ctx.createBiquadFilter();windFilter.type='lowpass';windFilter.frequency.value=390;
+  const windGain=ctx.createGain();windGain.gain.value=.022;
+  wind.connect(windFilter);windFilter.connect(windGain);windGain.connect(master);wind.start();
+  state.ambienceSource=wind;state.ambienceGain=windGain;
+  const water=ctx.createOscillator(),waterFilter=ctx.createBiquadFilter(),waterGain=ctx.createGain();
+  water.type='sine';water.frequency.value=125;waterFilter.type='lowpass';waterFilter.frequency.value=230;waterGain.gain.value=.006;
+  water.connect(waterFilter);waterFilter.connect(waterGain);waterGain.connect(master);water.start();
+  state.waterOsc=water;state.waterGain=waterGain;
 }
 function tone(freq,duration,type='sine',volume=.12){
-  const ctx=state.audio;if(!ctx||!state.master)return;if(ctx.state==='suspended')ctx.resume();
-  const osc=ctx.createOscillator(),gain=ctx.createGain(),now=ctx.currentTime;osc.type=type;osc.frequency.setValueAtTime(freq,now);
-  gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(volume,now+.025);gain.gain.exponentialRampToValueAtTime(.0001,now+duration);
+  const ctx=state.audio;if(!ctx||!state.master)return;
+  if(ctx.state==='suspended')ctx.resume();
+  const osc=ctx.createOscillator(),gain=ctx.createGain(),now=ctx.currentTime;
+  osc.type=type;osc.frequency.setValueAtTime(freq,now);
+  gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(volume,now+.02);
+  gain.gain.exponentialRampToValueAtTime(.0001,now+duration);
   osc.connect(gain);gain.connect(state.master);osc.start(now);osc.stop(now+duration+.03);
 }
-function pickupSound(){tone(740,.12,'sine',.13);setTimeout(()=>tone(1040,.2,'sine',.12),90);}
+function pickupSound(){tone(740,.12,'sine',.13);setTimeout(()=>tone(1080,.20,'sine',.12),90);}
 function engineSound(){
-  if(!state.engineOsc||!state.audio)return;const speed=state.activeVehicle?Math.abs(state.activeVehicle.speed):0;
-  state.engineOsc.frequency.setTargetAtTime(45+speed*13,state.audio.currentTime,.08);
-  state.engineGain.gain.setTargetAtTime(state.mode==='drive'?.035+speed*.004:.006,state.audio.currentTime,.12);
+  if(!state.engineOsc||!state.audio)return;
+  const speed=state.mode==='drive'&&state.activeVehicle?Math.abs(state.activeVehicle.speed):0;
+  const now=state.audio.currentTime,level=speed>.25?.024+Math.min(speed/25,.9)*.055:.0001;
+  state.engineOsc.frequency.setTargetAtTime(45+speed*5.4,now,.08);
+  state.engineOsc2.frequency.setTargetAtTime(88+speed*10.1,now,.09);
+  state.engineGain.gain.setTargetAtTime(level,now,.1);
+  state.engineGain2.gain.setTargetAtTime(level*.42,now,.12);
 }
-function honk(){tone(420,.32,'square',.12);setTimeout(()=>tone(525,.32,'square',.1),30);}
-function stepSound(){tone(75,.055,'triangle',.05);}
+function honk(){tone(410,.28,'square',.12);setTimeout(()=>tone(520,.30,'square',.10),45);}
+function stepSound(){tone(82,.05,'triangle',.04);}
+
 function requestMouseLock(){
   if(matchMedia('(pointer:coarse)').matches||!renderer.domElement.requestPointerLock)return;
   try{const p=renderer.domElement.requestPointerLock();if(p&&typeof p.catch==='function')p.catch(e=>console.warn('Pointer lock',e));}
