@@ -3,31 +3,27 @@
 ## Palace and royal garden
 - **Imperial China Palace and Garden — Starter Scene**, asset ID `36222`.
 - Complete GLB scene, not a screenshot or sprite.
-- Runtime model: `https://cdn.3dassets.dev/assets/36222/v1/model.glb`
-- License: CC0 1.0.
-- The starter scene is about 2.88 MB and contains 116,208 triangles, 232 meshes and 12 materials; the source dimensions are approximately 32 × 13.11 × 32.6 metres.
-- Includes a ceremonial palace hall, gatehouse, covered walkways, pavilion, lotus pond, arched bridge and landscaped gardens.
-- Source: https://3dassets.dev/
-
-## Vehicles
-All four are complete, generic vehicle GLBs under CC0 1.0. They are not represented as licensed real-world brand replicas.
-- Four-door saloon, asset ID `32490`: `https://cdn.3dassets.dev/assets/32490/v1/model.glb`
-- Three-door hatchback, asset ID `32493`: `https://cdn.3dassets.dev/assets/32493/v1/model.glb`
-- Five-door hatchback, asset ID `32486`: `https://cdn.3dassets.dev/assets/32486/v1/model.glb`
-- City car, asset ID `32487`: `https://cdn.3dassets.dev/assets/32487/v1/model.glb`
-- The source fleet provides separate animations for door, bonnet, boot, steering and wheel roll.
-- License/source: https://3dassets.dev/
+- Runtime URL: `/assets/imperial-palace.glb`.
+- Source host: https://cdn.3dassets.dev/assets/36222/v1/model.glb
+- Project metadata identifies this source asset as CC0 1.0.
 
 ## Character
-- **Gorgehold Scout**, asset ID `32901`.
-- Runtime model: `https://cdn.3dassets.dev/assets/32901/v1/model.glb`
-- About 98,536 triangles with a 74-joint rig and idle, walk, run and grasp animations.
-- License: CC0 1.0.
-- Source: https://3dassets.dev/
+- **Gorgehold Scout** GLB, asset ID `32901`.
+- Runtime URL: `/assets/character-scout.glb`.
+- Source host: https://cdn.3dassets.dev/assets/32901/v1/model.glb
+- Project metadata identifies this source asset as CC0 1.0.
 
-## Persian carpet
-- Persian Malayer Carpet by mfb64.
-- License: CC BY 4.0, attribution required.
-- Source: https://sketchfab.com/3d-models/persian-malayer-carpet-1120ca810d0c46289d3b7071103067ac
+## Iranian vehicles — original procedural meshes
+The four vehicles are built directly in the game's Three.js source. They are not downloaded generic sedan meshes:
+- Saipa Pride 131 — 3.90 m compact body, 1.68 m wide.
+- Peugeot 405 GLX — 4.40 m sedan body, 1.78 m wide.
+- Paykan Classic — 4.15 m classic sedan body, 1.72 m wide.
+- Nissan Zamyad Blue — 4.65 m pickup body, 1.92 m wide.
+- The visible vehicle geometry, cabin, glass, doors, bumpers, plates, wheels and lighting are original project code.
+- Vehicle names and nominal dimensions were cross-checked against the public preset reference in [Silent-Galaxy/SilentWorld](https://github.com/Silent-Galaxy/SilentWorld/blob/main/src/model/entities/vehicle/IranianCarPresets.ts). No source code or model geometry from that repository is copied.
 
-The estate roads, lighting, collision system, driving logic, UI, mouse-look and synthesized game audio are original project code.
+## Audio
+- Engine layers, intake, road noise, tire skid, brake, gear shift, collision, horn, wind, water and bird ambience are generated locally through the Web Audio API.
+- No remote audio files are downloaded during gameplay.
+
+The palace scene, vehicle implementation, garden dressing, lighting, controls, driving model, mission logic and synthesized audio are maintained as part of this project.
