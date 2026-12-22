@@ -19,7 +19,7 @@ scene.add(new THREE.HemisphereLight(0xdce9ff, 0x40382e, 1.65));
 const sun = new THREE.DirectionalLight(0xffd5a5, 3.2);
 sun.position.set(-80, 110, 75);
 sun.castShadow = true;
-sun.shadow.mapSize.set(3072, 3072);
+sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.camera.left = -110;
 sun.shadow.camera.right = 110;
 sun.shadow.camera.top = 110;
@@ -30,7 +30,30 @@ const fill = new THREE.DirectionalLight(0x9eb9d0, .8);
 fill.position.set(80, 45, -70);
 scene.add(fill);
 
-const loader = new GLTFLoader();
+const loadingManager = new THREE.LoadingManager();
+loadingManager.onStart = (url, loaded, total) => {
+  if (!state.ready) $('boot-status').textContent = 'دریافت دارایی سه‌بعدی ' + loaded + ' از ' + total;
+};
+loadingManager.onProgress = (url, loaded, total) => {
+  if (!state.ready) {
+    const pct = Math.min(93, 10 + Math.round(loaded / Math.max(1,total) * 80));
+    $('boot-progress').style.width = pct + '%';
+    $('boot-status').textContent = 'بارگذاری دارایی‌ها ' + loaded + ' / ' + total;
+  }
+};
+loadingManager.onError = url => console.warn('[GLB load]', url);
+const loader = new GLTFLoader(loadingManager);
+const gltfPromiseCache = new Map();
+function loadGltfOnce(url) {
+  if (!gltfPromiseCache.has(url)) {
+    const promise = loader.loadAsync(url).catch(error => {
+      gltfPromiseCache.delete(url);
+      throw error;
+    });
+    gltfPromiseCache.set(url, promise);
+  }
+  return gltfPromiseCache.get(url);
+}
 const collisionBoxes = [];
 const vehicles = [];
 const state = {
@@ -41,6 +64,7 @@ const state = {
   mixer:null, actions:{}, audio:null, master:null,
   engineOsc:null, engineGain:null, engineOsc2:null, engineGain2:null,
   ambienceSource:null, ambienceGain:null, waterOsc:null, waterGain:null,
+  noiseBuffer:null,intakeGain:null,roadGain:null,skidGain:null,lastBirdAt:0,
   finish:false
 };
 let playerRig = null;
@@ -148,7 +172,7 @@ function normalizeVehicle(model,targetLength=4.55){
   return {width:size.x*scale,length:targetLength};
 }
 async function loadPalace(){
-  const gltf=await loader.loadAsync('/assets/imperial-palace.glb'),model=gltf.scene;
+  const gltf=await loadGltfOnce('/assets/imperial-palace.glb'),model=gltf.scene;
   model.updateMatrixWorld(true);const bounds=new THREE.Box3().setFromObject(model),size=bounds.getSize(new THREE.Vector3());
   model.scale.setScalar(58/Math.max(size.x,size.z));model.updateMatrixWorld(true);
   const scaled=new THREE.Box3().setFromObject(model),center=scaled.getCenter(new THREE.Vector3());
@@ -157,7 +181,7 @@ async function loadPalace(){
   scene.add(model);console.info('Imperial Palace and Garden GLB loaded',size.toArray());return model;
 }
 async function loadCharacter(){
-  const gltf=await loader.loadAsync('/assets/character-scout.glb'),model=gltf.scene;
+  const gltf=await loadGltfOnce('/assets/character-scout.glb'),model=gltf.scene;
   model.updateMatrixWorld(true);const bounds=new THREE.Box3().setFromObject(model);
   const scale=1.78/Math.max(.001,bounds.getSize(new THREE.Vector3()).y);
   model.scale.setScalar(scale);model.position.y=-bounds.min.y*scale;model.rotation.y=0;
@@ -175,25 +199,180 @@ function playCharacter(name){
     if(action===next)action.reset().fadeIn(.18).play();else if(action.isRunning())action.fadeOut(.16);
   }
 }
-async function loadVehicle(path,name,position){
-  const gltf=await loader.loadAsync(path),model=gltf.scene,measured=normalizeVehicle(model,4.55);
-  const group=new THREE.Group();group.add(model);group.position.set(position.x,0,position.z);
-  group.rotation.y=position.yaw||0;model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});scene.add(group);
-  const mixer=new THREE.AnimationMixer(model),actions={};
-  for(const clip of gltf.animations)actions[clip.name.toLowerCase()]=mixer.clipAction(clip);
-  const wheel=actions['wheel-roll'];if(wheel){wheel.setLoop(THREE.LoopRepeat,Infinity);wheel.play();wheel.paused=true;}
-  const steering=actions.steer;if(steering){steering.setLoop(THREE.LoopPingPong,Infinity);steering.play();steering.paused=true;}
-  const vehicle={name,group,model,mixer,actions,gltf,speed:0,steer:0,doorTimer:0,length:measured.length,width:Math.max(1.9,measured.width),home:{x:position.x,z:position.z,yaw:position.yaw||0}};
-  vehicles.push(vehicle);console.info('Animated vehicle GLB loaded',name,measured,gltf.animations.map(c=>c.name));return vehicle;
+const IRANIAN_CARS = {
+  pride131:{name:'پراید ۱۳۱',width:1.68,height:1.40,length:3.90,color:0xe9edf0,trim:0x26313a,style:'compact',roof:1.31,accel:12.5,maxSpeed:36},
+  peugeot405:{name:'پژو ۴۰۵ GLX',width:1.78,height:1.42,length:4.40,color:0xb8c3ce,trim:0x202832,style:'sedan',roof:1.35,accel:15.5,maxSpeed:44},
+  paykan:{name:'پیکان کلاسیک',width:1.72,height:1.44,length:4.15,color:0x7d2637,trim:0xd9d4c8,style:'classic',roof:1.34,accel:11.2,maxSpeed:33},
+  nissanAbi:{name:'نیسان آبی زامیاد',width:1.92,height:1.85,length:4.65,color:0x1762b9,trim:0xf0f0ee,style:'pickup',roof:1.52,accel:14,maxSpeed:38}
+};
+function addCarLine(parent,points,color=0x343b40,opacity=.9){
+  const geometry=new THREE.BufferGeometry().setFromPoints(points.map(p=>new THREE.Vector3(p[0],p[1],p[2])));
+  const line=new THREE.Line(geometry,new THREE.LineBasicMaterial({color,transparent:opacity<1,opacity}));
+  parent.add(line);return line;
 }
-function playVehicleClip(vehicle,name){
-  const action=vehicle?.actions?.[name];if(!action)return;
-  action.reset();action.setLoop(THREE.LoopOnce,1);action.clampWhenFinished=true;action.paused=false;action.play();return action;
+function makeCarQuad(parent,points,material){
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(points.flat(),3));
+  geometry.setIndex([0,1,2,0,2,3]);geometry.computeVertexNormals();
+  const surface=new THREE.Mesh(geometry,material);surface.castShadow=false;surface.receiveShadow=true;parent.add(surface);return surface;
 }
-function playDoor(vehicle,opening){
-  playVehicleClip(vehicle,opening?'door-open':'door-close');vehicle.doorTimer=opening?0.72:0;
-  tone(opening?135:92,.075,'square',.035);
+function makeIranianCar(presetId,position){
+  const spec=IRANIAN_CARS[presetId];
+  const root=new THREE.Group();root.name=presetId;
+  const L=spec.length,W=spec.width,roof=spec.roof,front=L/2,rear=-L/2;
+  const paint=new THREE.MeshPhysicalMaterial({color:spec.color,roughness:.22,metalness:.48,clearcoat:1,clearcoatRoughness:.1});
+  const trim=new THREE.MeshStandardMaterial({color:spec.trim,roughness:.43,metalness:.58});
+  const chrome=new THREE.MeshStandardMaterial({color:0xc9d1d6,roughness:.19,metalness:.9});
+  const black=new THREE.MeshStandardMaterial({color:0x14191d,roughness:.84});
+  const interior=new THREE.MeshStandardMaterial({color:0x1d242b,roughness:.86});
+  const glass=new THREE.MeshPhysicalMaterial({color:0x294959,roughness:.1,metalness:.12,clearcoat:1,transparent:true,opacity:.57,side:THREE.DoubleSide});
+  const lightFront=new THREE.MeshStandardMaterial({color:0xfff0cc,emissive:0xffcd76,emissiveIntensity:.75,roughness:.18});
+  const lightBack=new THREE.MeshStandardMaterial({color:0x9f252c,emissive:0x7d1018,emissiveIntensity:.42,roughness:.22});
+  const profile=new THREE.Shape();
+  if(spec.style==='pickup'){
+    profile.moveTo(-L*.5,.24);profile.lineTo(-L*.49,.48);
+    profile.lineTo(-L*.31,.73);profile.lineTo(-L*.23,.87);
+    profile.lineTo(-L*.19,roof-.04);profile.lineTo(-L*.15,roof);
+    profile.lineTo(-L*.02,roof);profile.lineTo(L*.015,.88);
+    profile.lineTo(L*.43,.78);profile.lineTo(L*.49,.69);
+    profile.lineTo(L*.5,.25);profile.closePath();
+  } else if(spec.style==='classic'){
+    profile.moveTo(-L*.5,.24);profile.lineTo(-L*.49,.48);profile.lineTo(-L*.34,.68);
+    profile.lineTo(-L*.21,.82);profile.lineTo(-L*.17,roof-.03);
+    profile.lineTo(-L*.12,roof);profile.lineTo(L*.15,roof);
+    profile.lineTo(L*.22,roof-.04);profile.lineTo(L*.31,.82);
+    profile.lineTo(L*.43,.72);profile.lineTo(L*.49,.55);profile.lineTo(L*.5,.24);profile.closePath();
+  } else if(spec.style==='compact'){
+    profile.moveTo(-L*.5,.24);profile.lineTo(-L*.49,.47);profile.lineTo(-L*.34,.68);
+    profile.lineTo(-L*.19,.83);profile.lineTo(-L*.13,roof-.07);
+    profile.lineTo(-L*.075,roof);profile.lineTo(L*.12,roof);
+    profile.lineTo(L*.22,roof-.08);profile.lineTo(L*.31,.84);
+    profile.lineTo(L*.46,.72);profile.lineTo(L*.5,.48);profile.lineTo(L*.5,.24);profile.closePath();
+  } else {
+    profile.moveTo(-L*.5,.24);profile.lineTo(-L*.49,.47);profile.lineTo(-L*.34,.69);
+    profile.lineTo(-L*.19,.83);profile.lineTo(-L*.11,roof-.06);
+    profile.lineTo(-L*.055,roof);profile.lineTo(L*.15,roof);
+    profile.lineTo(L*.23,roof-.06);profile.lineTo(L*.32,.83);
+    profile.lineTo(L*.46,.72);profile.lineTo(L*.5,.48);profile.lineTo(L*.5,.24);profile.closePath();
+  }
+  const depth=W*.84;
+  const bodyGeometry=new THREE.ExtrudeGeometry(profile,{depth,bevelEnabled:true,bevelSegments:5,steps:1,bevelSize:.038,bevelThickness:.04,curveSegments:18});
+  bodyGeometry.translate(0,0,-depth/2);bodyGeometry.rotateY(Math.PI/2);bodyGeometry.computeVertexNormals();
+  const body=new THREE.Mesh(bodyGeometry,paint);body.castShadow=true;body.receiveShadow=true;root.add(body);
+  box(0,.35,0,W*.9,.27,L*.84,black,root);
+  box(0,.42,0,W*.96,.12,L*.91,trim,root);
+  // Side glazing and pillars.
+  for(const side of [-1,1]){
+    const paneOffset=side*W*.425;
+    const frontWindow=new THREE.Shape();
+    frontWindow.moveTo(-L*.25,.87);frontWindow.lineTo(-L*.145,roof-.105);
+    frontWindow.lineTo(L*.005,roof-.105);frontWindow.lineTo(L*.055,.88);frontWindow.closePath();
+    const pane1=new THREE.Mesh(new THREE.ShapeGeometry(frontWindow,16),glass);
+    pane1.rotation.y=Math.PI/2;pane1.position.x=paneOffset;root.add(pane1);
+    if(spec.style!=='pickup'){
+      const rearWindow=new THREE.Shape();
+      rearWindow.moveTo(L*.085,.88);rearWindow.lineTo(L*.09,roof-.105);
+      rearWindow.lineTo(L*.19,roof-.105);rearWindow.lineTo(L*.28,.83);
+      rearWindow.lineTo(L*.245,.88);rearWindow.closePath();
+      const pane2=new THREE.Mesh(new THREE.ShapeGeometry(rearWindow,16),glass);
+      pane2.rotation.y=Math.PI/2;pane2.position.x=paneOffset;root.add(pane2);
+    }
+    const pillarPositions=spec.style==='pickup'?[-L*.145,L*.02]:[-L*.145,L*.07,L*.205];
+    for(const z of pillarPositions){
+      const p=box(0,1.08,z,.055,.52,.055,trim,root);p.position.x=side*W*.445;
+    }
+    addCarLine(root,[[side*W*.446,.43,-L*.26],[side*W*.446,.9,-L*.25],[side*W*.446,.92,L*.07],[side*W*.446,.43,L*.08]],0x303940,.88);
+    box(side*W*.455,.91,L*.005,.035,.045,.15,chrome,root);
+    const mirror=box(side*W*.50,1.0,L*.16,.2,.13,.18,trim,root);mirror.rotation.z=side*.09;
+    box(side*W*.49,.78,L*.27,.035,.055,.11,lightFront,root);
+  }
+  makeCarQuad(root,[[-W*.36,.88,L*.255],[W*.36,.88,L*.255],[W*.32,roof-.085,L*.095],[-W*.32,roof-.085,L*.095]],glass);
+  makeCarQuad(root,[[-W*.32,roof-.085,-L*.13],[W*.32,roof-.085,-L*.13],[W*.36,.86,-L*.29],[-W*.36,.86,-L*.29]],glass);
+  box(0,roof-.045,-L*.015,W*.76,.055,L*.30,paint,root);
+  // Cabin interior and dashboard.
+  box(0,.78,L*.16,W*.72,.18,.38,interior,root);
+  box(0,.66,L*.055,W*.60,.16,.53,black,root);
+  for(const side of [-1,1]){
+    box(side*W*.205,.68,-L*.035,.43,.22,.44,interior,root);
+    const seat=box(side*W*.205,.94,-L*.105,.42,.49,.15,interior,root);seat.rotation.x=-.08;
+    box(side*W*.205,1.205,-L*.105,.32,.13,.12,trim,root);
+  }
+  const steering=new THREE.Group();steering.position.set(-W*.24,1.045,L*.22);root.add(steering);
+  const steeringRing=mesh(new THREE.TorusGeometry(.16,.025,10,32),chrome,0,0,0,steering);steeringRing.rotation.x=.22;
+  const steeringHub=mesh(new THREE.CylinderGeometry(.05,.05,.06,16),trim,0,0,0,steering);steeringHub.rotation.z=Math.PI/2;
+  for(let i=0;i<3;i++){const spoke=box(0,.065,0,.025,.15,.025,chrome,steering);spoke.rotation.z=i*Math.PI*2/3;}
+  // Hinged driver-side door.
+  const doorPivot=new THREE.Group();doorPivot.position.set(-W*.435,.67,-L*.15);root.add(doorPivot);
+  box(-.02,0,L*.13,.055,.49,L*.30,paint,doorPivot);
+  box(-.052,.08,L*.14,.018,.045,.19,chrome,doorPivot);
+  makeCarQuad(doorPivot,[[-.055,.27,L*.01],[-.055,.27,L*.25],[-.055,.44,L*.21],[-.055,.44,L*.03]],glass);
+  // Front fascia, grille and lights.
+  const frontZ=L*.5;
+  box(0,.32,frontZ+.045,W*.96,.16,.16,chrome,root);
+  box(0,.55,frontZ+.04,W*.34,.24,.07,black,root);
+  for(let i=0;i<6;i++)box(0,.45+i*.034,frontZ+.078,W*.31,.012,.014,chrome,root);
+  box(0,.25,-frontZ-.035,W*.95,.14,.15,chrome,root);
+  const headLights=[],brakeLights=[];
+  const brakeMaterial=new THREE.MeshStandardMaterial({color:0xf12d35,emissive:0xd91324,emissiveIntensity:.45,roughness:.2});
+  for(const side of [-1,1]){
+    headLights.push(box(side*W*.31,.68,frontZ+.065,.33,.16,.075,lightFront,root));
+    brakeLights.push(box(side*W*.32,.72,-frontZ-.055,.22,.22,.065,brakeMaterial,root));
+    box(side*W*.365,.43,frontZ+.07,.11,.08,.05,mat(0xff9f3c,.22,0,{emissive:0xff7b21,emissiveIntensity:.25}),root);
+  }
+  // Iranian-format registration plate, drawn locally.
+  const plateCanvas=document.createElement('canvas');plateCanvas.width=512;plateCanvas.height=128;
+  const pc=plateCanvas.getContext('2d');pc.fillStyle='#f7f8f6';pc.fillRect(0,0,512,128);
+  pc.strokeStyle='#23365d';pc.lineWidth=7;pc.strokeRect(4,4,504,120);
+  pc.fillStyle='#1f2c56';pc.font='bold 34px Tahoma';pc.textAlign='center';pc.fillText('IRAN',90,78);
+  pc.fillStyle='#171d2b';pc.font='bold 46px Tahoma';
+  pc.fillText(presetId==='pride131'?'۱۳۱':presetId==='peugeot405'?'۴۰۵':presetId==='paykan'?'پیکان':'زامیاد',320,79);
+  const plateTexture=new THREE.CanvasTexture(plateCanvas);plateTexture.colorSpace=THREE.SRGBColorSpace;
+  const plateMaterial=new THREE.MeshBasicMaterial({map:plateTexture});
+  mesh(new THREE.PlaneGeometry(.72,.18),plateMaterial,0,.38,frontZ+.14,root);
+  const rearPlate=mesh(new THREE.PlaneGeometry(.72,.18),plateMaterial,0,.38,-frontZ-.14,root);rearPlate.rotation.y=Math.PI;
+  // Zamyad pickup cargo bed, rails and tailgate.
+  if(spec.style==='pickup'){
+    const bedCenter=-L*.19,bedLength=L*.40;
+    box(0,.68,bedCenter,W*.73,.10,bedLength,trim,root);
+    for(const side of [-1,1]){
+      box(side*W*.405,.91,bedCenter,.085,.42,bedLength,paint,root);
+      box(side*W*.405,1.135,bedCenter,.095,.055,bedLength,chrome,root);
+      for(let i=0;i<5;i++)box(side*W*.455,.91,-L*.39+i*bedLength/4,.016,.28,.018,trim,root);
+    }
+    box(0,.91,-L*.43,W*.78,.42,.08,paint,root);
+    box(0,1.135,-L*.43,W*.8,.055,.1,chrome,root);
+  }
+  // Four rolling wheels with independent steering and rotation.
+  const wheels=[],radius=spec.style==='pickup'?.39:.335;
+  const tireMaterial=new THREE.MeshStandardMaterial({color:0x151719,roughness:.94});
+  const rimMaterial=new THREE.MeshStandardMaterial({color:0xb8c3cd,metalness:.9,roughness:.21});
+  const discMaterial=new THREE.MeshStandardMaterial({color:0x626b73,metalness:.78,roughness:.38});
+  for(const side of [-1,1])for(const axle of [1,-1]){
+    const pivot=new THREE.Group();pivot.position.set(side*W*.47,radius,axle*L*.315);root.add(pivot);
+    const spin=new THREE.Group();pivot.add(spin);
+    const tire=mesh(new THREE.CylinderGeometry(radius,radius,.23,40),tireMaterial,0,0,0,spin);tire.rotation.z=Math.PI/2;
+    const rim=mesh(new THREE.CylinderGeometry(radius*.69,radius*.69,.245,36),rimMaterial,0,0,0,spin);rim.rotation.z=Math.PI/2;
+    const disc=mesh(new THREE.CylinderGeometry(radius*.48,radius*.48,.25,32),discMaterial,0,0,0,spin);disc.rotation.z=Math.PI/2;
+    for(let spoke=0;spoke<8;spoke++){
+      const angle=spoke*Math.PI/4;
+      const bar=box(0,Math.cos(angle)*radius*.31,Math.sin(angle)*radius*.31,.035,radius*.51,.035,rimMaterial,spin);
+      bar.rotation.x=angle;
+    }
+    const hub=mesh(new THREE.CylinderGeometry(radius*.13,radius*.13,.26,20),chrome,0,0,0,spin);hub.rotation.z=Math.PI/2;
+    wheels.push({pivot,spin,radius,front:axle===1});
+  }
+  root.position.set(position.x,0,position.z);root.rotation.y=position.yaw||0;
+  root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
+  scene.add(root);
+  return {name:spec.name,presetId,group:root,steering,doorPivot,doorOpen:0,doorTarget:0,doorTimer:0,headLights,brakeLights,wheels,
+    speed:0,steer:0,rpm:850,gear:'P',throttle:0,braking:false,handbrake:false,skidding:false,
+    length:L,width:W,accel:spec.accel,maxSpeed:spec.maxSpeed,home:{x:position.x,z:position.z,yaw:position.yaw||0}};
 }
+function loadIranianCar(presetId,position){
+  const vehicle=makeIranianCar(presetId,position);vehicles.push(vehicle);
+  console.info('Procedural Iranian car ready',presetId);return vehicle;
+}
+
 function buildKey(){
   const group=new THREE.Group(),gold=new THREE.MeshPhysicalMaterial({color:0xc9a25d,metalness:.78,roughness:.22});
   const ring=addMesh(new THREE.TorusGeometry(.24,.055,10,30),gold,0,0,0,group);ring.rotation.x=Math.PI/2;
@@ -202,52 +381,99 @@ function buildKey(){
   const glow=new THREE.PointLight(0xffd27d,2.1,6);glow.position.set(0,.4,0);group.add(glow);
   group.position.set(0,.8,10);scene.add(group);keyModel=group;
 }
+function makeNoiseBuffer(ctx,seconds=3){
+  const length=Math.floor(ctx.sampleRate*seconds),buffer=ctx.createBuffer(1,length,ctx.sampleRate),data=buffer.getChannelData(0);
+  let pink=0;
+  for(let i=0;i<length;i++){const white=Math.random()*2-1;pink=.985*pink+.15*white;data[i]=pink*.42+white*.12;}
+  return buffer;
+}
+function makeNoiseLoop(ctx,filterType,frequency,q,gainValue){
+  const source=ctx.createBufferSource();source.buffer=state.noiseBuffer;source.loop=true;
+  const filter=ctx.createBiquadFilter();filter.type=filterType;filter.frequency.value=frequency;filter.Q.value=q;
+  const gain=ctx.createGain();gain.gain.value=gainValue;source.connect(filter);filter.connect(gain);gain.connect(state.master);source.start();
+  return {source,filter,gain};
+}
 function initAudio(){
-  if(state.audio){if(state.audio.state==='suspended')state.audio.resume();return;}
+  if(state.audio){if(state.audio.state==='suspended')state.audio.resume().catch(()=>{});return;}
   const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
   const ctx=new AC();state.audio=ctx;
-  const master=ctx.createGain();master.gain.value=.5;master.connect(ctx.destination);state.master=master;
+  const master=ctx.createGain();master.gain.value=.5;
+  const compressor=ctx.createDynamicsCompressor();compressor.threshold.value=-22;compressor.knee.value=18;
+  compressor.ratio.value=3.5;compressor.attack.value=.012;compressor.release.value=.24;
+  master.connect(compressor);compressor.connect(ctx.destination);state.master=master;
   const engine=ctx.createOscillator(),engineFilter=ctx.createBiquadFilter(),engineGain=ctx.createGain();
-  engine.type='sawtooth';engine.frequency.value=44;engineFilter.type='lowpass';engineFilter.frequency.value=185;engineGain.gain.value=.0001;
+  engine.type='sawtooth';engine.frequency.value=40;engineFilter.type='lowpass';engineFilter.frequency.value=170;engineGain.gain.value=.0001;
   engine.connect(engineFilter);engineFilter.connect(engineGain);engineGain.connect(master);engine.start();
   const engine2=ctx.createOscillator(),engine2Filter=ctx.createBiquadFilter(),engine2Gain=ctx.createGain();
-  engine2.type='triangle';engine2.frequency.value=91;engine2Filter.type='lowpass';engine2Filter.frequency.value=310;engine2Gain.gain.value=.0001;
+  engine2.type='triangle';engine2.frequency.value=86;engine2Filter.type='lowpass';engine2Filter.frequency.value=340;engine2Gain.gain.value=.0001;
   engine2.connect(engine2Filter);engine2Filter.connect(engine2Gain);engine2Gain.connect(master);engine2.start();
   state.engineOsc=engine;state.engineGain=engineGain;state.engineOsc2=engine2;state.engineGain2=engine2Gain;
-  const noiseBuffer=ctx.createBuffer(1,ctx.sampleRate*3,ctx.sampleRate),noiseData=noiseBuffer.getChannelData(0);
-  for(let i=0;i<noiseData.length;i++)noiseData[i]=(Math.random()*2-1)*.2;
-  const wind=ctx.createBufferSource();wind.buffer=noiseBuffer;wind.loop=true;
-  const windFilter=ctx.createBiquadFilter();windFilter.type='lowpass';windFilter.frequency.value=390;
-  const windGain=ctx.createGain();windGain.gain.value=.022;
-  wind.connect(windFilter);windFilter.connect(windGain);windGain.connect(master);wind.start();
-  state.ambienceSource=wind;state.ambienceGain=windGain;
+  state.noiseBuffer=makeNoiseBuffer(ctx,3);
+  const wind=makeNoiseLoop(ctx,'lowpass',300,.65,.025),intake=makeNoiseLoop(ctx,'bandpass',1150,1.05,.0001);
+  const road=makeNoiseLoop(ctx,'lowpass',500,.65,.0001),skid=makeNoiseLoop(ctx,'bandpass',1850,1.7,.0001);
+  state.ambienceSource=wind.source;state.ambienceGain=wind.gain;
+  state.intakeGain=intake.gain;state.roadGain=road.gain;state.skidGain=skid.gain;
   const water=ctx.createOscillator(),waterFilter=ctx.createBiquadFilter(),waterGain=ctx.createGain();
-  water.type='sine';water.frequency.value=125;waterFilter.type='lowpass';waterFilter.frequency.value=230;waterGain.gain.value=.006;
+  water.type='sine';water.frequency.value=128;waterFilter.type='lowpass';waterFilter.frequency.value=250;waterGain.gain.value=.0035;
   water.connect(waterFilter);waterFilter.connect(waterGain);waterGain.connect(master);water.start();
   state.waterOsc=water;state.waterGain=waterGain;
+  if(ctx.state==='suspended')ctx.resume().catch(()=>{});
+}
+function playNoiseBurst(frequency=900,duration=.16,volume=.09,type='bandpass',pitch=1){
+  const ctx=state.audio;if(!ctx||!state.noiseBuffer||!state.master)return;
+  const now=ctx.currentTime,source=ctx.createBufferSource();source.buffer=state.noiseBuffer;source.playbackRate.value=pitch;
+  const filter=ctx.createBiquadFilter();filter.type=type;filter.frequency.setValueAtTime(frequency,now);
+  filter.frequency.exponentialRampToValueAtTime(Math.max(80,frequency*.45),now+duration);
+  const gain=ctx.createGain();gain.gain.setValueAtTime(.0001,now);
+  gain.gain.exponentialRampToValueAtTime(volume,now+.012);gain.gain.exponentialRampToValueAtTime(.0001,now+duration);
+  source.connect(filter);filter.connect(gain);gain.connect(state.master);source.start(now);source.stop(now+duration+.035);
 }
 function tone(freq,duration,type='sine',volume=.12){
-  const ctx=state.audio;if(!ctx||!state.master)return;
-  if(ctx.state==='suspended')ctx.resume();
-  const osc=ctx.createOscillator(),gain=ctx.createGain(),now=ctx.currentTime;
-  osc.type=type;osc.frequency.setValueAtTime(freq,now);
-  gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(volume,now+.02);
+  const ctx=state.audio;if(!ctx||!state.master)return;if(ctx.state==='suspended')ctx.resume().catch(()=>{});
+  const oscillator=ctx.createOscillator(),gain=ctx.createGain(),now=ctx.currentTime;
+  oscillator.type=type;oscillator.frequency.setValueAtTime(freq,now);
+  gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(volume,now+.012);
   gain.gain.exponentialRampToValueAtTime(.0001,now+duration);
-  osc.connect(gain);gain.connect(state.master);osc.start(now);osc.stop(now+duration+.03);
+  oscillator.connect(gain);gain.connect(state.master);oscillator.start(now);oscillator.stop(now+duration+.03);
 }
 function pickupSound(){tone(740,.12,'sine',.13);setTimeout(()=>tone(1080,.20,'sine',.12),90);}
+function playBrakeSound(intensity=1){playNoiseBurst(1550,.23,.09*Math.max(.2,intensity),'highpass');tone(245,.14,'triangle',.05*Math.max(.2,intensity));}
+function playGearShiftSound(){tone(128,.095,'sawtooth',.045);playNoiseBurst(760,.08,.035,'bandpass',.8);}
+function playImpactSound(){tone(72,.22,'sine',.16);playNoiseBurst(235,.18,.11,'lowpass',.74);}
+function honk(){tone(410,.28,'square',.12);setTimeout(()=>tone(520,.30,'square',.10),45);}
+function stepSound(){playNoiseBurst(1220,.065,.028,'bandpass',.87);tone(82,.05,'triangle',.028);}
 function engineSound(){
   if(!state.engineOsc||!state.audio)return;
-  const speed=state.mode==='drive'&&state.activeVehicle?Math.abs(state.activeVehicle.speed):0;
-  const now=state.audio.currentTime,driving=state.mode==='drive'&&!!state.activeVehicle,level=driving?.012+Math.min(speed/25,.9)*.055:.0001;
-  state.engineOsc.frequency.setTargetAtTime(45+speed*5.4,now,.08);
-  state.engineOsc2.frequency.setTargetAtTime(88+speed*10.1,now,.09);
-  state.engineGain.gain.setTargetAtTime(level,now,.1);
-  state.engineGain2.gain.setTargetAtTime(level*.42,now,.12);
+  const now=state.audio.currentTime,v=state.mode==='drive'?state.activeVehicle:null;
+  if(v){
+    const speed=Math.abs(v.speed),rpm=v.rpm||850,throttle=v.throttle||0,base=37+(rpm/6500)*165;
+    state.engineOsc.frequency.setTargetAtTime(base,now,.04);
+    state.engineOsc2.frequency.setTargetAtTime(base*2.02,now,.05);
+    state.engineGain.gain.setTargetAtTime(.012+throttle*.047+Math.min(.022,speed*.0008),now,.05);
+    state.engineGain2.gain.setTargetAtTime(.004+throttle*.014,now,.06);
+    state.intakeGain?.gain.setTargetAtTime(.002+throttle*.034,now,.055);
+    state.roadGain?.gain.setTargetAtTime(.002+Math.min(.035,speed*.00135),now,.12);
+    state.skidGain?.gain.setTargetAtTime(v.skidding?Math.min(.11,.016+speed*.004):.0001,now,.07);
+  }else{
+    state.engineGain.gain.setTargetAtTime(.0001,now,.16);state.engineGain2.gain.setTargetAtTime(.0001,now,.16);
+    state.intakeGain?.gain.setTargetAtTime(.0001,now,.15);state.roadGain?.gain.setTargetAtTime(.0001,now,.15);
+    state.skidGain?.gain.setTargetAtTime(.0001,now,.12);
+  }
+  state.ambienceGain?.gain.setTargetAtTime(state.started?.028:.02,now,.5);
+  state.waterGain?.gain.setTargetAtTime(.0035,now,.8);
+  if(state.started&&state.mode==='walk'&&state.elapsed>state.lastBirdAt){playBirdChirp();state.lastBirdAt=state.elapsed+14+Math.random()*14;}
 }
-function honk(){tone(410,.28,'square',.12);setTimeout(()=>tone(520,.30,'square',.10),45);}
-function stepSound(){tone(82,.05,'triangle',.04);}
-
+function playBirdChirp(){
+  const ctx=state.audio;if(!ctx)return;const now=ctx.currentTime;
+  for(let i=0;i<2;i++){
+    const oscillator=ctx.createOscillator(),gain=ctx.createGain();
+    oscillator.type='sine';oscillator.frequency.setValueAtTime(1750+i*240,now+i*.14);
+    oscillator.frequency.exponentialRampToValueAtTime(2360+i*210,now+.075+i*.14);
+    gain.gain.setValueAtTime(.0001,now+i*.14);gain.gain.exponentialRampToValueAtTime(.016,now+.022+i*.14);
+    gain.gain.exponentialRampToValueAtTime(.0001,now+.11+i*.14);
+    oscillator.connect(gain);gain.connect(state.master);oscillator.start(now+i*.14);oscillator.stop(now+.13+i*.14);
+  }
+}
 function requestMouseLock(){
   if(matchMedia('(pointer:coarse)').matches||!renderer.domElement.requestPointerLock)return;
   try{const p=renderer.domElement.requestPointerLock();if(p&&typeof p.catch==='function')p.catch(e=>console.warn('Pointer lock',e));}
@@ -261,7 +487,7 @@ function startGame(){
 }
 function restartGame(){
   state.player.set(0,0,-14);playerRig.position.copy(state.player);playerRig.visible=true;
-  for(const v of vehicles){v.group.position.set(v.home.x,0,v.home.z);v.group.rotation.y=v.home.yaw;v.speed=0;}
+  for(const v of vehicles){v.group.position.set(v.home.x,0,v.home.z);v.group.rotation.y=v.home.yaw;v.speed=0;v.rpm=850;v.gear='P';v.throttle=0;v.braking=false;v.handbrake=false;v.skidding=false;v.doorTarget=0;v.doorOpen=0;v.doorTimer=0;}
   state.mode='walk';state.activeVehicle=null;state.hasKey=false;state.finish=false;state.yaw=0;state.cameraOffset=0;state.pitch=.16;keyModel.visible=true;
   $('mode-label').textContent='پیاده';$('end-screen').classList.add('hidden');$('hud').classList.remove('hidden');
   mission('حیاط قصر','کلید طلایی را کنار حوض بردار و یکی از خودروها را انتخاب کن.');state.started=true;requestMouseLock();
@@ -332,29 +558,40 @@ function updateWalk(dt){
 }
 function updateDrive(dt){
   const v=state.activeVehicle;if(!v)return;
-  const throttle=(state.keys.has('w')||state.keys.has('arrowup')?1:0)-(state.keys.has('s')||state.keys.has('arrowdown')?1:0)-state.joyY;
-  const steer=(state.keys.has('d')||state.keys.has('arrowright')?1:0)-(state.keys.has('a')||state.keys.has('arrowleft')?1:0)+state.joyX;
-  const handbrake=state.keys.has(' '),acceleration=throttle>0?10:throttle<0?8:0;
-  v.speed+=throttle*acceleration*dt;
-  if(throttle===0)v.speed=THREE.MathUtils.damp(v.speed,0,handbrake?8:1.55,dt);
-  v.speed=THREE.MathUtils.clamp(v.speed,-8,26);
-  if(handbrake)v.speed=THREE.MathUtils.damp(v.speed,0,7.5,dt);
-  v.steer=THREE.MathUtils.damp(v.steer,steer,5.5,dt);
-  const steerPower=Math.min(1,Math.abs(v.speed)/3.2);
-  v.group.rotation.y+=v.steer*1.18*steerPower*dt*Math.sign(v.speed||1);
+  const forward=state.keys.has('w')||state.keys.has('arrowup');
+  const reverse=state.keys.has('s')||state.keys.has('arrowdown');
+  const steer=(state.keys.has('d')||state.keys.has('arrowright')?1:0)-(state.keys.has('a')||state.keys.has('arrowleft')?1:0);
+  const handbrake=state.keys.has(' '),oldBrake=v.braking,oldGear=v.gear||'P';
+  v.braking=false;v.throttle=0;
+  if(forward){
+    if(v.speed<-.35){v.speed=Math.min(0,v.speed+17*dt);v.braking=true;}
+    else{v.speed=Math.min(v.maxSpeed/3.6,v.speed+v.accel*dt);v.throttle=1;}
+  }else if(reverse){
+    if(v.speed>.35){v.speed=Math.max(0,v.speed-20*dt);v.braking=true;}
+    else{v.speed=Math.max(-7,v.speed-5.8*dt);v.throttle=.55;}
+  }else v.speed=THREE.MathUtils.damp(v.speed,0,1.35,dt);
+  if(handbrake){v.speed=THREE.MathUtils.damp(v.speed,0,10,dt);v.braking=Math.abs(v.speed)>.2;}
+  v.speed=THREE.MathUtils.clamp(v.speed,-7,v.maxSpeed/3.6);
+  v.handbrake=handbrake;v.steer=THREE.MathUtils.damp(v.steer,steer,5.6,dt);
+  const absoluteSpeed=Math.abs(v.speed),steeringPower=Math.min(1,absoluteSpeed/3.2);
+  v.group.rotation.y+=v.steer*1.18*steeringPower*dt*Math.sign(v.speed||1);
   const dx=Math.sin(v.group.rotation.y)*v.speed*dt,dz=Math.cos(v.group.rotation.y)*v.speed*dt;
   const nx=v.group.position.x+dx,nz=v.group.position.z+dz;
   if(!blocked(nx,nz,Math.max(1.25,v.width*.48))){v.group.position.x=nx;v.group.position.z=nz;}
-  else{v.speed*=-.14;tone(105,.07,'triangle',.08);}
-  const wheel=v.actions['wheel-roll'];if(wheel){wheel.paused=Math.abs(v.speed)<.12;wheel.timeScale=v.speed/4.5;}
-  const steering=v.actions.steer,steerClip=v.gltf.animations.find(c=>c.name.toLowerCase()==='steer');
-  if(steering&&steerClip){
-    steering.paused=true;
-    steering.time=steerClip.duration*(.5+v.steer*.42);
-    v.mixer.update(0);
-  }
+  else{v.speed*=-.12;playImpactSound();}
+  v.skidding=handbrake&&absoluteSpeed>3&&Math.abs(v.steer)>.18;
+  if(v.braking&&!oldBrake)playBrakeSound(Math.min(1,absoluteSpeed/18));
+  const nextGear=v.speed<-.2?'R':absoluteSpeed<.25?'P':absoluteSpeed<7?1:absoluteSpeed<14?2:absoluteSpeed<22?3:4;
+  if(nextGear!==oldGear&&oldGear!=='P')playGearShiftSound();
+  v.gear=nextGear;
+  const targetRpm=v.speed<-.2?1250+absoluteSpeed*235:850+absoluteSpeed*145+(forward?v.throttle*1350:0);
+  v.rpm=THREE.MathUtils.damp(v.rpm||850,targetRpm,forward?4.3:2.6,dt);
+  for(const wheel of v.wheels){wheel.pivot.rotation.y=wheel.front?v.steer*.37:0;wheel.spin.rotation.x-=v.speed*dt/wheel.radius;}
+  v.steering.rotation.z=v.steer*.62;
+  for(const brakeLight of v.brakeLights)brakeLight.material.emissiveIntensity=v.braking?3.2:.42;
   if(v.group.position.z>145&&Math.abs(v.group.position.x)<15)endGame();
 }
+
 function cameraUpdate(dt){
   const driving=state.mode==='drive'&&state.activeVehicle;
   const target=driving?state.activeVehicle.group.position:state.player;
@@ -414,7 +651,7 @@ function frame(){
   if(state.started){
     if(state.mode==='walk')updateWalk(dt);else updateDrive(dt);
     if(state.mixer)state.mixer.update(dt);
-    for(const v of vehicles){v.mixer.update(dt);if(v.doorTimer>0&&(v.doorTimer-=dt)<=0)playDoor(v,false);}
+    for(const v of vehicles){if(v.mixer)v.mixer.update(dt);if(v.doorTimer>0&&(v.doorTimer-=dt)<=0)v.doorTarget=0;if(v.doorPivot){v.doorOpen=THREE.MathUtils.damp(v.doorOpen,v.doorTarget,12,dt);v.doorPivot.rotation.y=-v.doorOpen*.92;}}
     updatePrompts();cameraUpdate(dt);engineSound();
   }else{
     const a=state.elapsed*.035;
@@ -427,24 +664,21 @@ window.addEventListener('game:start',startGame);window.addEventListener('game:re
 window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.65));if(innerWidth>=760)$('mobile-controls').classList.add('hidden');});
 async function boot(){
   try{
-    progress(6,'راه‌اندازی موتور سه‌بعدی...');createEnvironment();frame();
-    progress(18,'بارگذاری قصر سلطنتی و باغ...');await loadPalace();
-    progress(45,'بارگذاری ناوگان خودروهای سه‌بعدی...');
-    const specs=[
-      ['/assets/car-sedan.glb','سدان چهاردر',{x:-9,z:48,yaw:0}],
-      ['/assets/car-drift.glb','هاچ‌بک سه‌در',{x:-3,z:48,yaw:0}],
-      ['/assets/car-jdm.glb','هاچ‌بک پنج‌در',{x:3,z:48,yaw:0}],
-      ['/assets/car-city.glb','خودروی شهری',{x:9,z:48,yaw:0}]
-    ];
-    const results=await Promise.allSettled(specs.map(([url,name,pos])=>loadVehicle(url,name,pos)));
-    const loaded=results.filter(r=>r.status==='fulfilled').length;
-    if(!loaded)throw new Error('هیچ‌کدام از مدل‌های خودرو بارگذاری نشدند.');
-    progress(78,'بارگذاری شخصیت سه‌بعدی و انیمیشن...');
-    playerRig=await loadCharacter();playerRig.position.copy(state.player);scene.add(playerRig);
-    buildKey();progress(94,'اتصال فیزیک، کنترل‌ها و صدای محیط...');
-    bindInputs();progress(100,'آماده‌ی ورود');
-    await new Promise(r=>setTimeout(r,250));state.ready=true;window.__GAME_BOOT_STATE__.ready=true;$('start-button').disabled=false;
-    $('asset-note').textContent='قصر سلطنتی، شخصیت انیمیشنی و '+loaded+' خودروی سه‌بعدی بارگذاری شدند.';
+    progress(6,'راه‌اندازی موتور و محوطه...');
+    createEnvironment();frame();
+    progress(12,'ساخت چهار خودروی ایرانی...');
+    loadIranianCar('pride131',{x:-12,z:53,yaw:0});
+    loadIranianCar('peugeot405',{x:-4,z:53,yaw:0});
+    loadIranianCar('paykan',{x:4,z:53,yaw:0});
+    loadIranianCar('nissanAbi',{x:12,z:53,yaw:0});
+    progress(20,'بارگذاری قصر و شخصیت...');
+    await Promise.all([loadPalace(),loadCharacter().then(group=>{playerRig=group;})]);
+    playerRig.position.copy(state.player);scene.add(playerRig);
+    buildKey();
+    progress(96,'اتصال صدا و کنترل‌ها...');
+    bindInputs();progress(100,'آماده‌ی شروع');
+    state.ready=true;window.__GAME_BOOT_STATE__.ready=true;$('start-button').disabled=false;
+    $('asset-note').textContent='قصر سلطنتی، شخصیت انیمیشنی و چهار خودروی ایرانی آماده‌اند.';
     $('boot-screen').classList.add('hidden');$('menu-screen').classList.remove('hidden');
   }catch(error){console.error('[game boot]',error);fail(error?.message||String(error));}
 }
