@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#111b1a">
+  <title>راز کوچه‌های تهران</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/vendor/build/three.module.js",
+        "three/addons/": "/vendor/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <main id="game-root">
+    <div id="canvas-host" aria-label="محیط بازی سه‌بعدی"></div>
+    <div id="vignette"></div>
+
+    <section id="boot-screen" class="screen boot-screen">
+      <div class="boot-mark">تـ</div>
+      <div class="boot-title">در حال آماده‌سازی عمارت</div>
+      <div class="boot-subtitle">بارگذاری مدل‌های سه‌بعدی و بافت‌ها</div>
+      <div class="progress-track"><div id="boot-progress" class="progress-fill"></div></div>
+      <div id="boot-status" class="boot-status">راه‌اندازی موتور سه‌بعدی...</div>
+    </section>
+
+    <section id="menu-screen" class="screen menu-screen hidden">
+      <div class="menu-card">
+        <div class="eyebrow">یک ماجراجویی سه‌بعدی در ایران</div>
+        <h1>راز کوچه‌های<br><span>تهران</span></h1>
+        <p>غروب است. کلید پراید در حیاط عمارت جا مانده و دروازه‌ی محله تا چند دقیقه‌ی دیگر بسته می‌شود. از میان حیاط، بازار قدیمی و کوچه‌های آجری راه خروج را پیدا کن.</p>
+        <div class="menu-meta">
+          <span>محیط ایرانی سه‌بعدی</span>
+          <span>کاراکتر انیمیشنی</span>
+          <span>پیاده‌روی و رانندگی</span>
+        </div>
+        <button id="start-button" class="primary-button" disabled>شروع ماجرا</button>
+        <div id="asset-note" class="asset-note">در حال آماده‌سازی دارایی‌ها...</div>
+      </div>
+    </section>
+
+    <section id="hud" class="hud hidden" aria-live="polite">
+      <div class="hud-top">
+        <div class="hud-chip"><span class="live-dot"></span><span id="mode-label">پیاده</span></div>
+        <div class="hud-chip">تهران · ۱۸:۴۰</div>
+        <div class="hud-chip" id="stage-label">فصل ۱ · حیاط عمارت</div>
+      </div>
+      <div class="mission-card">
+        <div class="mission-caption">مأموریت فعلی</div>
+        <div id="mission-text">کلید پراید را در حیاط پیدا کن.</div>
+      </div>
+      <div id="interaction-prompt" class="interaction-prompt hidden">E · تعامل</div>
+      <div id="toast" class="toast hidden"></div>
+      <div class="crosshair"></div>
+    </section>
+
+    <section id="mobile-controls" class="mobile-controls hidden" aria-label="کنترل‌های لمسی">
+      <div id="look-zone" class="look-zone"></div>
+      <div id="joystick" class="joystick"><div id="joystick-knob" class="joystick-knob"></div></div>
+      <div class="mobile-actions">
+        <button id="action-button" class="round-control action-control" aria-label="تعامل">E</button>
+        <button id="sprint-button" class="round-control" aria-label="دویدن">دویدن</button>
+      </div>
+    </section>
+
+    <section id="end-screen" class="screen end-screen hidden">
+      <div class="menu-card end-card">
+        <div class="eyebrow">پایان فصل اول</div>
+        <h2>از محله خارج شدی</h2>
+        <p>پراید از دروازه گذشت و چراغ‌های بازار پشت سرت کوچک شدند. این فقط آغاز ماجراست.</p>
+        <button id="restart-button" class="primary-button">شروع دوباره</button>
+      </div>
+    </section>
+
+    <section id="error-screen" class="screen error-screen hidden">
+      <div class="menu-card">
+        <div class="eyebrow">خطای بارگذاری</div>
+        <h2>بازی کامل بارگذاری نشد</h2>
+        <p id="error-message">یکی از فایل‌های موتور یا مدل سه‌بعدی در دسترس نیست.</p>
+        <button id="retry-button" class="primary-button">تلاش دوباره</button>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // The start button is wired before the 3D module loads so it never silently does nothing.
+    window.__GAME_BOOT_STATE__ = { ready: false, failed: false };
+    document.getElementById('start-button').addEventListener('click', () => {
+      if (window.__GAME_BOOT_STATE__.ready) window.dispatchEvent(new CustomEvent('game:start'));
+    });
+    document.getElementById('restart-button').addEventListener('click', () => window.dispatchEvent(new CustomEvent('game:restart')));
+    document.getElementById('retry-button').addEventListener('click', () => location.reload());
+    window.addEventListener('error', (event) => {
+      if (event.target && event.target !== window) return;
+      const msg = event.message || 'خطای نامشخص جاوااسکریپت';
+      console.error('[game]', msg);
+    });
+  </script>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
