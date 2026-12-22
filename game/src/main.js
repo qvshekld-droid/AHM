@@ -33,7 +33,7 @@ function zellijTexture(){
  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;return t;
 }
 
-const state={ready:false,started:false,phase:'walk',keys:new Set(),pos:new THREE.Vector3(0,0,23),yaw:0,pitch:.20,joyX:0,joyY:0,sprint:false,hasKey:false,prompt:null,elapsed:0,lastStep:0,mixer:null,actions:{},fallbackLimbs:null,npcs:[],audio:null,master:null,engineOsc:null,engineGain:null,carVelocity:0};
+const state={ready:false,started:false,phase:'walk',keys:new Set(),pos:new THREE.Vector3(0,0,14),yaw:0,pitch:.20,joyX:0,joyY:0,sprint:false,hasKey:false,prompt:null,elapsed:0,lastStep:0,mixer:null,actions:{},fallbackLimbs:null,npcs:[],audio:null,master:null,engineOsc:null,engineGain:null,carVelocity:0};
 let playerRig,car,carpet;
 function progress(p,t){$('boot-progress').style.width=p+'%';$('boot-status').textContent=t;}
 function fatal(msg){$('boot-screen').classList.add('hidden');$('error-screen').classList.remove('hidden');$('error-message').textContent=msg;}
@@ -265,7 +265,7 @@ function startGame(){
  mission('فصل ۱ · حیاط عمارت','کلید پراید را روی فرش ایرانی کنار حوض پیدا کن.');toast('به عمارت خوش آمدی. اطراف را بگرد.');loadCarpet();clock.start();
 }
 function restart(){
- state.pos.set(0,0,23);playerRig.group.position.copy(state.pos);playerRig.group.visible=true;car.position.set(0,0,-28);car.rotation.y=0;state.carVelocity=0;state.phase='walk';state.hasKey=false;state.atCar=false;state.ending=false;interactables[0].object.visible=true;
+ state.pos.set(0,0,14);playerRig.group.position.copy(state.pos);playerRig.group.visible=true;car.position.set(0,0,-28);car.rotation.y=0;state.carVelocity=0;state.phase='walk';state.hasKey=false;state.atCar=false;state.ending=false;interactables[0].object.visible=true;
  $('mode-label').textContent='پیاده';$('end-screen').classList.add('hidden');$('hud').classList.remove('hidden');mission('فصل ۱ · حیاط عمارت','کلید پراید را روی فرش ایرانی کنار حوض پیدا کن.');state.started=true;clock.start();
 }
 window.addEventListener('game:start',startGame);window.addEventListener('game:restart',restart);
