@@ -1,4 +1,4 @@
-const PAGE = String.raw\`<!doctype html>
+const PAGE = String.raw`<!doctype html>
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
@@ -134,5 +134,5 @@ document.querySelectorAll('[data-move]').forEach(b=>{const k=b.dataset.move;cons
 $('mobileUse').addEventListener('click',interact);$('mobileRun').addEventListener('pointerdown',()=>run=true);$('mobileRun').addEventListener('pointerup',()=>run=false);$('mobileRun').addEventListener('pointerleave',()=>run=false);
 $('start').addEventListener('click',start);
 addEventListener('resize',()=>{if(camera&&renderer){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}});
-</script></body></html>\`;
+</script></body></html>`;
 export default { async fetch(request) { const url=new URL(request.url); if(url.pathname==='/health') return new Response('OK'); return new Response(PAGE,{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'strict-origin-when-cross-origin'}}); } };
