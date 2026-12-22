@@ -56,7 +56,7 @@ export default {
       return Response.json({
         ok: true,
         game: "tehran-alleys",
-        version: "3.4.0",
+        version: "3.4.1",
         directHtml: true,
         directCss: true,
         directModule: true,
