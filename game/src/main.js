@@ -18,7 +18,20 @@ const fill=new THREE.DirectionalLight(0x9bb7c2,.55);fill.position.set(20,25,-20)
 
 const mat=(color,roughness=.8,metalness=0,extra={})=>new THREE.MeshStandardMaterial({color,roughness,metalness,...extra});
 const M={ivory:mat(0xe4d2ad,.84),plaster:mat(0xc5a783,.92),wood:mat(0x503322,.68),turquoise:mat(0x16777b,.38,.1),blue:mat(0x1e5266,.42,.1),gold:mat(0xb58a4c,.27,.68),stone:mat(0x81766a,.93),dark:mat(0x272b2a,.9),glass:mat(0x304c52,.17,.22,{transparent:true,opacity:.88}),leaf:mat(0x34563b,.92),red:mat(0x8a2734,.95)};
-const loader=new GLTFLoader(), textureLoader=new THREE.TextureLoader(), obstacles=[], interactables=[];
+const loader=new GLTFLoader(), textureLoader=new THREE.TextureLoader(), obstacles=[], interactables=[];\nfunction zellijTexture(){
+ const c=document.createElement('canvas');c.width=c.height=1024;const g=c.getContext('2d');
+ g.fillStyle='#135d67';g.fillRect(0,0,1024,1024);
+ for(let y=0;y<1024;y+=128)for(let x=0;x<1024;x+=128){
+  g.save();g.translate(x+64,y+64);
+  g.fillStyle='#197f80';g.fillRect(-57,-57,114,114);
+  g.strokeStyle='#e2c58d';g.lineWidth=5;g.beginPath();g.moveTo(0,-54);g.lineTo(22,-22);g.lineTo(54,0);g.lineTo(22,22);g.lineTo(0,54);g.lineTo(-22,22);g.lineTo(-54,0);g.lineTo(-22,-22);g.closePath();g.stroke();
+  g.strokeStyle='#85b7a7';g.lineWidth=3;g.beginPath();g.arc(0,0,32,0,Math.PI*2);g.stroke();
+  g.fillStyle='#e5c992';g.beginPath();g.arc(0,0,7,0,Math.PI*2);g.fill();
+  g.restore();
+ }
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;return t;
+}
+
 const state={ready:false,started:false,phase:'walk',keys:new Set(),pos:new THREE.Vector3(0,0,23),yaw:0,pitch:.20,joyX:0,joyY:0,sprint:false,hasKey:false,prompt:null,elapsed:0,lastStep:0,mixer:null,actions:{},fallbackLimbs:null,npcs:[],audio:null,master:null,engineOsc:null,engineGain:null,carVelocity:0};
 let playerRig,car,carpet;
 function progress(p,t){$('boot-progress').style.width=p+'%';$('boot-status').textContent=t;}
@@ -34,10 +47,16 @@ const rugFallback=new THREE.MeshStandardMaterial({map:rugTexture(),roughness:1})
 
 async function texture(path,color=true){const t=await textureLoader.loadAsync(path);if(color)t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;return t;}
 async function loadPbr(){
- const r=await Promise.allSettled([texture('/assets/textures/red_brick_03_diff_1k.jpg'),texture('/assets/textures/red_brick_03_nor_gl_1k.jpg',false),texture('/assets/textures/asphalt_02_diff_1k.jpg'),texture('/assets/textures/asphalt_02_nor_gl_1k.jpg',false)]);
- const [bc,bn,ac,an]=r.map(x=>x.status==='fulfilled'?x.value:null);
+ const r=await Promise.allSettled([
+  texture('/assets/textures/red_brick_03_diff_1k.jpg'),texture('/assets/textures/red_brick_03_nor_gl_1k.jpg',false),
+  texture('/assets/textures/asphalt_02_diff_1k.jpg'),texture('/assets/textures/asphalt_02_nor_gl_1k.jpg',false),
+  texture('/assets/textures/concrete_pavement_diff_1k.jpg'),texture('/assets/textures/concrete_pavement_nor_gl_1k.jpg',false)
+ ]);
+ const [bc,bn,ac,an,sc,sn]=r.map(x=>x.status==='fulfilled'?x.value:null);
  M.brick=bc?new THREE.MeshStandardMaterial({map:bc,normalMap:bn,roughness:.92}):M.plaster;
  M.asphalt=ac?new THREE.MeshStandardMaterial({map:ac,normalMap:an,roughness:.98}):mat(0x4c4943,1);
+ if(sc)M.stone=new THREE.MeshStandardMaterial({map:sc,normalMap:sn,roughness:.94});
+ const tiles=zellijTexture();M.turquoise=new THREE.MeshStandardMaterial({map:tiles,roughness:.48,metalness:.06});
 }
 function facade(x,z,w,h,d){
  box(x,h/2,z,w,h,d,M.brick,scene,true);box(x,h+.12,z,w+.35,.24,d+.35,M.dark);
@@ -56,7 +75,7 @@ function arch(x,z,w,h,d,parent=scene){
  box(x,h*.08,z,w,.16,d,M.gold,parent);
 }
 function cypress(x,z){
- cylinder(x,.46,z,.42,.32,.84,mat(0x287a7a,.5));
+ obstacles.push({x,z,hx:.62,hz:.62});cylinder(x,.46,z,.42,.32,.84,mat(0x287a7a,.5));
  for(let k=0;k<4;k++){const c=mesh(new THREE.ConeGeometry(1.02-k*.15,2.0,12),M.leaf,x,1.55+k*.86,z);c.castShadow=true;}
 }
 function createWorld(){
