@@ -4,7 +4,7 @@
 #vignette{position:fixed;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,transparent 34%,#060b0c88 100%)}
 .screen{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:flex-end;padding:clamp(18px,5vw,76px);background:linear-gradient(90deg,transparent 0%,#09131222 35%,#091312c9 100%)}
 .hidden{display:none!important}
-.boot-screen{z-index:30;align-items:center;justify-content:center;flex-direction:column;background:#101b1b;text-align:center;padding:20px}
+.boot-screen{z-index:30;align-items:center;justify-content:center;flex-direction:column;background:linear-gradient(180deg,#101b1b99,#101b1bcc);backdrop-filter:blur(3px);text-align:center;padding:20px}
 .boot-mark{display:grid;place-items:center;width:66px;height:66px;border-radius:20px;border:1px solid #d5ad7255;color:var(--gold);font-size:30px;font-weight:900;background:linear-gradient(145deg,#244b46,#122a29);box-shadow:0 12px 50px #0007}
 .boot-title{font-size:19px;font-weight:800;margin-top:18px}.boot-subtitle,.boot-status{font-size:12px;color:#b9b7a9;margin-top:7px}
 .progress-track{width:min(330px,78vw);height:5px;border-radius:5px;background:#ffffff20;margin-top:20px;overflow:hidden}.progress-fill{height:100%;width:0;background:linear-gradient(90deg,#a8753c,#e8c788);transition:width .25s}
