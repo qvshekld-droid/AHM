@@ -241,7 +241,8 @@ function nearest(){
  const p=state.phase==='walk'?state.pos:car.position;let best=null,dist=100;
  for(const it of interactables){if(it.type==='key'&&state.hasKey)continue;const d=Math.hypot(p.x-it.position.x,p.z-it.position.z);if(d<it.range&&d<dist){best=it;dist=d;}}
  if(state.phase==='walk'&&Math.hypot(p.x-car.position.x,p.z-car.position.z)<3.2&&!state.atCar)best={type:'car',position:car.position,range:3.2};
- if(state.phase==='drive'&&Math.abs(state.carVelocity)<.55){const d=Math.hypot(p.x-car.position.x,p.z-car.position.z);if(d<4)best={type:'leaveCar',position:car.position,range:4};}\n if(state.phase==='drive'&&car.position.z<-62&&Math.abs(car.position.x)<8.7)best={type:'exit',position:new THREE.Vector3(0,0,-62),range:10};
+ if(state.phase==='drive'&&Math.abs(state.carVelocity)<.55){const d=Math.hypot(p.x-car.position.x,p.z-car.position.z);if(d<4)best={type:'leaveCar',position:car.position,range:4};}
+ if(state.phase==='drive'&&car.position.z<-62&&Math.abs(car.position.x)<8.7)best={type:'exit',position:new THREE.Vector3(0,0,-62),range:10};
  return best;
 }
 function initAudio(){
@@ -255,7 +256,8 @@ function interact(){
  if(!state.started)return;const t=state.prompt;if(!t){toast('چیزی برای تعامل نزدیکت نیست.');return;}sound('click');
  if(t.type==='key'){state.hasKey=true;t.object.visible=false;mission('فصل ۱ · حیاط عمارت','کلید را پیدا کردی؛ به پراید نقره‌ای در کوچه برس و سوار شو.');sound('key');toast('کلید پراید را برداشتی.');}
  if(t.type==='car'){if(!state.hasKey){toast('اول باید کلید پراید را کنار فرش پیدا کنی.');return;}state.phase='drive';state.atCar=true;mission('فصل ۱ · رانندگی','با W گاز بده و از دروازه‌ی انتهای بازار خارج شو. برای پیاده شدن E را بزن.');playerRig.group.visible=false;$('mode-label').textContent='داخل پراید · رانندگی';toast('موتور روشن شد؛ با W حرکت کن و از کوچه خارج شو.');sound('engine');}
- if(t.type==='leaveCar'){const exitPos=new THREE.Vector3(car.position.x+2.5,0,car.position.z);if(canOccupy(exitPos.x,exitPos.z,.42)){state.phase='walk';state.pos.copy(exitPos);playerRig.group.position.copy(exitPos);playerRig.group.visible=true;$('mode-label').textContent='پیاده';toast('از پراید پیاده شدی.');}else toast('کنار ماشین جای امنی برای پیاده شدن نیست.');}\n if(t.type==='exit')finish();
+ if(t.type==='leaveCar'){const exitPos=new THREE.Vector3(car.position.x+2.5,0,car.position.z);if(canOccupy(exitPos.x,exitPos.z,.42)){state.phase='walk';state.pos.copy(exitPos);playerRig.group.position.copy(exitPos);playerRig.group.visible=true;$('mode-label').textContent='پیاده';toast('از پراید پیاده شدی.');}else toast('کنار ماشین جای امنی برای پیاده شدن نیست.');}
+ if(t.type==='exit')finish();
 }
 function finish(){state.started=false;$('hud').classList.add('hidden');$('mobile-controls').classList.add('hidden');$('end-screen').classList.remove('hidden');sound('success');}
 function startGame(){
