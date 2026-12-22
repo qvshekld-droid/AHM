@@ -192,6 +192,7 @@ function playVehicleClip(vehicle,name){
 }
 function playDoor(vehicle,opening){
   playVehicleClip(vehicle,opening?'door-open':'door-close');vehicle.doorTimer=opening?0.72:0;
+  tone(opening?135:92,.075,'square',.035);
 }
 function buildKey(){
   const group=new THREE.Group(),gold=new THREE.MeshPhysicalMaterial({color:0xc9a25d,metalness:.78,roughness:.22});
@@ -238,7 +239,7 @@ function pickupSound(){tone(740,.12,'sine',.13);setTimeout(()=>tone(1080,.20,'si
 function engineSound(){
   if(!state.engineOsc||!state.audio)return;
   const speed=state.mode==='drive'&&state.activeVehicle?Math.abs(state.activeVehicle.speed):0;
-  const now=state.audio.currentTime,level=speed>.25?.024+Math.min(speed/25,.9)*.055:.0001;
+  const now=state.audio.currentTime,driving=state.mode==='drive'&&!!state.activeVehicle,level=driving?.012+Math.min(speed/25,.9)*.055:.0001;
   state.engineOsc.frequency.setTargetAtTime(45+speed*5.4,now,.08);
   state.engineOsc2.frequency.setTargetAtTime(88+speed*10.1,now,.09);
   state.engineGain.gain.setTargetAtTime(level,now,.1);
@@ -259,9 +260,9 @@ function startGame(){
   mission('حیاط قصر','کلید طلایی را کنار حوض بردار و یکی از خودروها را انتخاب کن.');requestMouseLock();
 }
 function restartGame(){
-  state.player.set(0,0,-13);playerRig.position.copy(state.player);playerRig.visible=true;
+  state.player.set(0,0,-14);playerRig.position.copy(state.player);playerRig.visible=true;
   for(const v of vehicles){v.group.position.set(v.home.x,0,v.home.z);v.group.rotation.y=v.home.yaw;v.speed=0;}
-  state.mode='walk';state.activeVehicle=null;state.hasKey=false;state.finish=false;state.yaw=0;state.pitch=.16;keyModel.visible=true;
+  state.mode='walk';state.activeVehicle=null;state.hasKey=false;state.finish=false;state.yaw=0;state.cameraOffset=0;state.pitch=.16;keyModel.visible=true;
   $('mode-label').textContent='پیاده';$('end-screen').classList.add('hidden');$('hud').classList.remove('hidden');
   mission('حیاط قصر','کلید طلایی را کنار حوض بردار و یکی از خودروها را انتخاب کن.');state.started=true;requestMouseLock();
 }
@@ -331,8 +332,8 @@ function updateWalk(dt){
 }
 function updateDrive(dt){
   const v=state.activeVehicle;if(!v)return;
-  const throttle=(state.keys.has('w')||state.keys.has('arrowup')?1:0)-(state.keys.has('s')||state.keys.has('arrowdown')?1:0);
-  const steer=(state.keys.has('d')||state.keys.has('arrowright')?1:0)-(state.keys.has('a')||state.keys.has('arrowleft')?1:0);
+  const throttle=(state.keys.has('w')||state.keys.has('arrowup')?1:0)-(state.keys.has('s')||state.keys.has('arrowdown')?1:0)-state.joyY;
+  const steer=(state.keys.has('d')||state.keys.has('arrowright')?1:0)-(state.keys.has('a')||state.keys.has('arrowleft')?1:0)+state.joyX;
   const handbrake=state.keys.has(' '),acceleration=throttle>0?10:throttle<0?8:0;
   v.speed+=throttle*acceleration*dt;
   if(throttle===0)v.speed=THREE.MathUtils.damp(v.speed,0,handbrake?8:1.55,dt);
