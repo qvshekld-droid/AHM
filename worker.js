@@ -78,13 +78,13 @@ export default {
           return {name,status:r.status,type:r.headers.get("content-type"),length:r.headers.get("content-length")};
         } catch(e) { return {name,error:String(e)}; }
       }));
-      return Response.json({version:"5.0.1",results},{headers:NO_CACHE});
+      return Response.json({version:"5.0.2",results},{headers:NO_CACHE});
     }
     if (url.pathname === "/health") {
       return Response.json({
         ok: true,
         game: "tehran-alleys",
-        version: "5.0.1",
+        version: "5.0.2",
         directHtml: true,
         directCss: true,
         directModule: true,
