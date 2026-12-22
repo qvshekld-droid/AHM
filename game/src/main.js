@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 
 const $=id=>document.getElementById(id);
 const scene=new THREE.Scene();
@@ -18,7 +19,7 @@ const fill=new THREE.DirectionalLight(0x9bb7c2,.55);fill.position.set(20,25,-20)
 const mat=(color,roughness=.8,metalness=0,extra={})=>new THREE.MeshStandardMaterial({color,roughness,metalness,...extra});
 const M={ivory:mat(0xe4d2ad,.84),plaster:mat(0xc5a783,.92),wood:mat(0x503322,.68),turquoise:mat(0x16777b,.38,.1),blue:mat(0x1e5266,.42,.1),gold:mat(0xb58a4c,.27,.68),stone:mat(0x81766a,.93),dark:mat(0x272b2a,.9),glass:mat(0x304c52,.17,.22,{transparent:true,opacity:.88}),leaf:mat(0x34563b,.92),red:mat(0x8a2734,.95)};
 const loader=new GLTFLoader(), textureLoader=new THREE.TextureLoader(), obstacles=[], interactables=[];
-const state={ready:false,started:false,phase:'walk',keys:new Set(),pos:new THREE.Vector3(0,0,23),yaw:0,pitch:.20,joyX:0,joyY:0,sprint:false,hasKey:false,prompt:null,elapsed:0,lastStep:0,mixer:null,actions:{},fallbackLimbs:null,audio:null,master:null,engineOsc:null,engineGain:null,carVelocity:0};
+const state={ready:false,started:false,phase:'walk',keys:new Set(),pos:new THREE.Vector3(0,0,23),yaw:0,pitch:.20,joyX:0,joyY:0,sprint:false,hasKey:false,prompt:null,elapsed:0,lastStep:0,mixer:null,actions:{},fallbackLimbs:null,npcs:[],audio:null,master:null,engineOsc:null,engineGain:null,carVelocity:0};
 let playerRig,car,carpet;
 function progress(p,t){$('boot-progress').style.width=p+'%';$('boot-status').textContent=t;}
 function fatal(msg){$('boot-screen').classList.add('hidden');$('error-screen').classList.remove('hidden');$('error-message').textContent=msg;}
@@ -90,6 +91,7 @@ function createWorld(){
  // Exit gate and distant skyline.
  for(const x of [-8,8]){box(x,4,-62,1.5,8,2,M.ivory);box(x,7.5,-62,1.8,.25,2.25,M.gold);box(x,3.2,-61,1.2,.18,1.7,M.turquoise);}
  const gate=mesh(new THREE.TorusGeometry(7.3,.5,16,64,Math.PI),M.ivory,0,7.6,-62);gate.rotation.z=Math.PI;gate.scale.y=.72;
+ for(let z=3;z>-59;z-=7){obstacles.push({x:-9.7,z,hx:.62,hz:.62},{x:9.7,z,hx:.62,hz:.62});}
  box(0,9,-62,15,.35,2,M.turquoise);
  for(let i=0;i<16;i++){const x=(i%2?1:-1)*(29+Math.random()*15),z=-70-Math.random()*40,h=9+Math.random()*14;const s=box(x,h/2,z,7+Math.random()*6,h,8,M.wood);s.castShadow=false;}
  scene.updateMatrixWorld(true);
@@ -97,9 +99,34 @@ function createWorld(){
 function makeFallbackRug(){
  const rug=mesh(new THREE.PlaneGeometry(5.5,3.5),rugFallback,-4,.065,22);rug.rotation.x=-Math.PI/2;return rug;
 }
+function fitAsset(root,height,x,y,z){
+ root.updateMatrixWorld(true);
+ const b=new THREE.Box3().setFromObject(root),size=b.getSize(new THREE.Vector3()),center=b.getCenter(new THREE.Vector3());
+ const scale=height/Math.max(.001,size.y);root.scale.setScalar(scale);
+ root.position.set(x-center.x*scale,y-b.min.y*scale,z-center.z*scale);
+ root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
+ scene.add(root);return root;
+}
 async function loadCarpet(){
- try{const gltf=await loader.loadAsync('/assets/persian-malayer-carpet.glb');const m=gltf.scene;m.scale.setScalar(2.7);m.position.set(-4,.08,22);m.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});scene.add(m);carpet=m;}
- catch(e){console.warn('Carpet model failed, showing procedural rug fallback.',e);carpet=makeFallbackRug();}
+ const jobs=await Promise.allSettled([
+  loader.loadAsync('/assets/persian-malayer-carpet.glb'),
+  loader.loadAsync('/assets/marquetry-table.glb'),
+  loader.loadAsync('/assets/candle-holder.glb')
+ ]);
+ if(jobs[0].status==='fulfilled'){
+  const root=jobs[0].value.scene;
+  // The documented source model is 1.88 x 1.20 m; scale to a large room rug.
+  root.scale.setScalar(2.65);root.position.set(-4,.07,22);
+  root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});scene.add(root);carpet=root;
+ }else{console.warn('Persian carpet asset unavailable.',jobs[0].reason);carpet=makeFallbackRug();}
+ if(jobs[1].status==='fulfilled'){
+  fitAsset(jobs[1].value.scene,.9,3.8,0,29);
+  obstacles.push({x:3.8,z:29,hx:1.15,hz:.85});
+ }else console.warn('Marquetry table asset unavailable.',jobs[1].reason);
+ if(jobs[2].status==='fulfilled'){
+  fitAsset(jobs[2].value.scene,.34,3.8,.91,29);
+ }else console.warn('Candle-holder asset unavailable.',jobs[2].reason);
+ toast('فرش دست‌باف و دکور سه‌بعدی بارگذاری شد.');
 }
 function fallbackCharacter(){
  const g=new THREE.Group(),limbs=[],skin=mat(0xb98565),shirt=mat(0x344c50),pants=mat(0x252c31);
@@ -116,13 +143,24 @@ async function loadCharacter(){
   model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
   const group=new THREE.Group();group.add(model);
   if(gltf.animations?.length){state.mixer=new THREE.AnimationMixer(model);for(const clip of gltf.animations)state.actions[clip.name]=state.mixer.clipAction(clip);playAnimation('Idle_Loop');}
-  return {group,model};
- }catch(e){console.warn('Character asset unavailable; fallback rig enabled.',e);const f=fallbackCharacter();state.fallbackLimbs=f.limbs;return {group:f.group,model:null};}
+  return {group,model,source:gltf};
+ }catch(e){console.warn('Character asset unavailable; fallback rig enabled.',e);const f=fallbackCharacter();state.fallbackLimbs=f.limbs;return {group:f.group,model:null,source:null};}
 }
 function playAnimation(name){
  if(!state.mixer)return;const next=state.actions[name];if(!next)return;
  for(const [key,a] of Object.entries(state.actions)){if(key===name)a.reset().fadeIn(.18).play();else if(a.isRunning())a.fadeOut(.16);}
  state.animName=name;
+}
+function spawnCrowd(source){
+ if(!source||!state.playerModel)return;
+ const walkClip=source.animations?.find(c=>c.name==='Walk_Loop')||source.animations?.find(c=>/walk/i.test(c.name));
+ const idleClip=source.animations?.find(c=>c.name==='Idle_Loop')||walkClip;
+ const routes=[{x:-4.7,z:-7,min:-42,max:-5,dir:-1,speed:.72},{x:4.7,z:-39,min:-48,max:-9,dir:1,speed:.58}];
+ for(const r of routes){
+  const model=cloneSkeleton(state.playerModel),group=new THREE.Group();group.add(model);group.position.set(r.x,0,r.z);group.rotation.y=r.dir<0?0:Math.PI;scene.add(group);
+  const mixer=new THREE.AnimationMixer(model);if(walkClip)mixer.clipAction(walkClip).play();else if(idleClip)mixer.clipAction(idleClip).play();
+  state.npcs.push({group,mixer,route:r});
+ }
 }
 function wheel(parent,x,z){
  const p=new THREE.Group();p.position.set(x,.42,z);parent.add(p);
@@ -174,6 +212,8 @@ function addKey(){
 }
 function canOccupy(x,z,r=.38){
  if(x < -11.9+r || x > 11.9-r || z < -68+r || z > 42-r)return false;
+ if(state.phase==='walk' && car && Math.hypot(x-car.position.x,z-car.position.z)<r+1.6)return false;
+ if(Math.hypot(x,z-24)<r+3.0)return false;
  for(const o of obstacles){const cx=Math.max(o.x-o.hx,Math.min(x,o.x+o.hx)),cz=Math.max(o.z-o.hz,Math.min(z,o.z+o.hz));if((x-cx)**2+(z-cz)**2<r*r)return false;}
  return true;
 }
@@ -261,7 +301,7 @@ function bindInputs(){
 const clock=new THREE.Clock();
 function frame(){
  requestAnimationFrame(frame);const dt=Math.min(clock.getDelta(),.04);
- if(state.started){state.elapsed+=dt;if(state.phase==='walk')updateWalk(dt);else updateDrive(dt);if(state.mixer)state.mixer.update(dt);updatePrompt();cameraUpdate(dt);}
+ if(state.started){state.elapsed+=dt;if(state.phase==='walk')updateWalk(dt);else updateDrive(dt);if(state.mixer)state.mixer.update(dt);for(const n of state.npcs){n.mixer.update(dt);n.route.z+=n.route.dir*n.route.speed*dt;if(n.route.z<n.route.min){n.route.z=n.route.min;n.route.dir=1;n.group.rotation.y=Math.PI;}if(n.route.z>n.route.max){n.route.z=n.route.max;n.route.dir=-1;n.group.rotation.y=0;}n.group.position.z=n.route.z;}updatePrompt();cameraUpdate(dt);}
  else{state.elapsed+=dt;camera.position.lerp(new THREE.Vector3(0,5.5,36),1-Math.exp(-.6*dt));camera.lookAt(0,1.2,18);if(state.playerModel)state.playerModel.rotation.y=Math.PI+.07*Math.sin(state.elapsed*.35);}
  renderer.render(scene,camera);
 }
@@ -274,7 +314,7 @@ async function boot(){
   progress(52,'ساخت خودروی سه‌بعدی و فیزیک برخورد...');
   car=createPride();addKey();
   progress(71,'بارگذاری کاراکتر سه‌بعدی CC0...');
-  playerRig=await loadCharacter();playerRig.group.position.copy(state.pos);scene.add(playerRig.group);
+  playerRig=await loadCharacter();playerRig.group.position.copy(state.pos);scene.add(playerRig.group);spawnCrowd(playerRig.source);
   progress(88,'اتصال کنترل‌ها و انیمیشن...');
   bindInputs();
   progress(100,'آماده‌ی ورود');
