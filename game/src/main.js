@@ -127,7 +127,7 @@ function createEnvironment(){
   for(const x of [-26,-18,18,26])for(const z of [-25,25])addTree(x,z,1.2);
   for(const x of [-30,30])for(let z=-5;z<115;z+=18)addTree(x,z,1.06);
   for(const x of [-16,16])for(let z=-28;z<119;z+=17)addLamp(x,z);
-  addFountain(0,-2,1.12);
+  addFountain(-17,-5,1.12);
   for(const x of [-22,22]){
     box(x,.15,18,8,.3,18,M.marble);box(x,.34,18,7.5,.16,17.5,M.hedge);
     for(let i=0;i<7;i++)addMesh(new THREE.SphereGeometry(.22,12,10),mat(i%2?0xa64a52:0xd9b96d,.7),x-2.8+i*.92,.72,18+Math.sin(i)*2);
