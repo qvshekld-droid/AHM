@@ -1,6 +1,8 @@
 const REPO = "https://raw.githubusercontent.com/qvshekld-droid/AHM/main/game";
 const CHARACTER = "https://raw.githubusercontent.com/Silent-Galaxy/SilentWorld/main/public/models/explorer.glb";
 const CARPET = "https://raw.githubusercontent.com/OtroMigala/the-living-book/main/assets-src/persian_malayer_carpet.glb";
+const TABLE = "https://raw.githubusercontent.com/OtroMigala/the-living-book/main/assets-src/marquetry_table.glb";
+const CANDLE = "https://raw.githubusercontent.com/OtroMigala/the-living-book/main/assets-src/candle_holder.glb";
 const TEXTURE_BASE = "https://raw.githubusercontent.com/Silent-Galaxy/SilentWorld/main/public/textures/";
 const TEXTURES = new Set([
   "red_brick_03_diff_1k.jpg",
@@ -52,6 +54,8 @@ export default {
     if (url.pathname === "/CREDITS.md") return proxy(request, REPO + "/CREDITS.md");
     if (url.pathname === "/assets/explorer.glb") return proxy(request, CHARACTER, 604800);
     if (url.pathname === "/assets/persian-malayer-carpet.glb") return proxy(request, CARPET, 604800);
+    if (url.pathname === "/assets/marquetry-table.glb") return proxy(request, TABLE, 604800);
+    if (url.pathname === "/assets/candle-holder.glb") return proxy(request, CANDLE, 604800);
     if (url.pathname.startsWith("/assets/textures/")) {
       const file = decodeURIComponent(url.pathname.slice("/assets/textures/".length));
       if (!TEXTURES.has(file) || file.includes("/") || file.includes("..")) {
