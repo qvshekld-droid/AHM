@@ -336,6 +336,7 @@ async function boot(){
   createWorld();
   progress(52,'ساخت خودروی سه‌بعدی و فیزیک برخورد...');
   car=createPride();addKey();
+  frame(); // Keep the 3D scene rendering behind the loading screen.
   progress(71,'بارگذاری کاراکتر سه‌بعدی CC0...');
   playerRig=await loadCharacter();playerRig.group.position.copy(state.pos);scene.add(playerRig.group);spawnCrowd(playerRig.source);
   progress(88,'اتصال کنترل‌ها و انیمیشن...');
@@ -344,7 +345,6 @@ async function boot(){
   state.ready=true;window.__GAME_BOOT_STATE__.ready=true;
   $('start-button').disabled=false;$('asset-note').textContent='شخصیت سه‌بعدی آماده شد؛ فرش کامل هنگام ورود بارگذاری می‌شود.';
   await new Promise(r=>setTimeout(r,250));$('boot-screen').classList.add('hidden');$('menu-screen').classList.remove('hidden');
-  frame();
  }catch(e){console.error(e);fatal('موتور بازی آماده نشد: '+(e?.message||String(e)));}
 }
 window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));if(innerWidth>=760)$('mobile-controls').classList.add('hidden');});
