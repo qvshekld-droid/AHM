@@ -110,15 +110,15 @@ function plane(x,z,w,d,material){
 }
 function addCollision(x,z,w,d){collisionBoxes.push({x,z,hx:w/2,hz:d/2});}
 function pavingTexture(){
-  const c=document.createElement('canvas');c.width=c.height=1024;
-  const g=c.getContext('2d');g.fillStyle='#77736b';g.fillRect(0,0,1024,1024);
-  for(let i=0;i<23000;i++){
-    const x=Math.random()*1024,y=Math.random()*1024,n=75+Math.floor(Math.random()*90);
+  const c=document.createElement('canvas');c.width=c.height=512;
+  const g=c.getContext('2d');g.fillStyle='#77736b';g.fillRect(0,0,512,512);
+  for(let i=0;i<6500;i++){
+    const x=Math.random()*512,y=Math.random()*512,n=75+Math.floor(Math.random()*90);
     g.fillStyle='rgba('+n+','+(n-5)+','+(n-12)+','+(Math.random()*.16)+')';
     g.fillRect(x,y,1+Math.random()*3,1+Math.random()*3);
   }
   g.strokeStyle='rgba(40,40,40,.16)';
-  for(let y=0;y<1024;y+=64)for(let x=0;x<1024;x+=64)g.strokeRect(x+1,y+1,62,62);
+  for(let y=0;y<512;y+=64)for(let x=0;x<512;x+=64)g.strokeRect(x+1,y+1,62,62);
   const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;
   t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(10,10);t.anisotropy=8;
   return new THREE.MeshStandardMaterial({map:t,roughness:.94});
@@ -570,13 +570,13 @@ function updateDrive(dt){
   v.braking=false;v.throttle=0;
   if(forward){
     if(v.speed<-.35){v.speed=Math.min(0,v.speed+17*dt);v.braking=true;}
-    else{v.speed=Math.min(v.maxSpeed/3.6,v.speed+v.accel*dt);v.throttle=1;}
+    else{v.speed=Math.min(v.maxSpeed,v.speed+v.accel*dt);v.throttle=1;}
   }else if(reverse){
     if(v.speed>.35){v.speed=Math.max(0,v.speed-20*dt);v.braking=true;}
     else{v.speed=Math.max(-7,v.speed-5.8*dt);v.throttle=.55;}
   }else v.speed=THREE.MathUtils.damp(v.speed,0,1.35,dt);
   if(handbrake){v.speed=THREE.MathUtils.damp(v.speed,0,10,dt);v.braking=Math.abs(v.speed)>.2;}
-  v.speed=THREE.MathUtils.clamp(v.speed,-7,v.maxSpeed/3.6);
+  v.speed=THREE.MathUtils.clamp(v.speed,-7,v.maxSpeed);
   v.handbrake=handbrake;v.steer=THREE.MathUtils.damp(v.steer,steer,5.6,dt);
   const absoluteSpeed=Math.abs(v.speed),steeringPower=Math.min(1,absoluteSpeed/3.2);
   v.group.rotation.y+=v.steer*1.18*steeringPower*dt*Math.sign(v.speed||1);
@@ -672,10 +672,10 @@ async function boot(){
     progress(6,'راه‌اندازی موتور و محوطه...');
     createEnvironment();frame();
     progress(12,'ساخت چهار خودروی ایرانی...');
-    loadIranianCar('pride131',{x:-12,z:53,yaw:0});
-    loadIranianCar('peugeot405',{x:-4,z:53,yaw:0});
-    loadIranianCar('paykan',{x:4,z:53,yaw:0});
-    loadIranianCar('nissanAbi',{x:12,z:53,yaw:0});
+    loadIranianCar('pride131',{x:-9,z:48,yaw:0});
+    loadIranianCar('peugeot405',{x:-3,z:48,yaw:0});
+    loadIranianCar('paykan',{x:3,z:48,yaw:0});
+    loadIranianCar('nissanAbi',{x:9,z:48,yaw:0});
     progress(20,'بارگذاری قصر و شخصیت...');
     await Promise.all([loadPalace(),loadCharacter().then(group=>{playerRig=group;})]);
     playerRig.position.copy(state.player);scene.add(playerRig);
