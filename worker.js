@@ -29,7 +29,8 @@ async function proxy(request, upstreamUrl, cacheTtl=86400) {
   headers.set("cache-control", "public, max-age=" + cacheTtl + ", immutable");
   headers.set("x-content-type-options", "nosniff");
   headers.set("access-control-allow-origin", "*");
-  headers.delete("content-encoding");\n  headers.delete("content-length");
+  headers.delete("content-encoding");
+  headers.delete("content-length");
   return new Response(upstream.body, { status: upstream.status, statusText: upstream.statusText, headers });
 }
 export default {
