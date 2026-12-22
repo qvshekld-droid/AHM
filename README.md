@@ -1,14 +1,10 @@
-# فرار از مهدی
+# AHM — Browser game project
 
-بازی سه‌بعدی طنز و تحت وب با اجرای مستقیم در مرورگر، ساخته‌شده با Cloudflare Workers و Three.js.
+The active game is **راز کوچه‌های تهران** (Secrets of Tehran's Alleys), served by the Cloudflare Worker `farar-az-mehdi`.
 
-## کنترل‌ها
-- حرکت: WASD یا کلیدهای جهت
-- نگاه: موس
-- تعامل: E یا F
-- موبایل: دکمه‌های لمسی
+- Live Worker: https://farar-az-mehdi.x052422.workers.dev/
+- Game source: [game/](./game/)
+- Asset attributions and licenses: [game/CREDITS.md](./game/CREDITS.md)
+- Game controls and architecture: [game/README.md](./game/README.md)
 
-## هدف
-بخاری را روشن کن، کلید را پیدا کن و قبل از رسیدن مهدی از خانه خارج شو.
-
-ورودی Worker: `worker.js`
+The game is modular: the Worker routes the HTML, CSS, ES modules, Three.js imports, and full GLB / PBR asset responses. Large binary files are streamed from their original licensed sources rather than base64-embedded into the Worker JavaScript.
