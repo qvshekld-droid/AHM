@@ -372,6 +372,11 @@ function loadIranianCar(presetId,position){
   const vehicle=makeIranianCar(presetId,position);vehicles.push(vehicle);
   console.info('Procedural Iranian car ready',presetId);return vehicle;
 }
+function playDoor(vehicle,opening){
+  if(!vehicle?.doorPivot)return;
+  vehicle.doorTarget=opening?1:0;vehicle.doorTimer=opening?.62:0;
+  if(opening){playNoiseBurst(720,.10,.045,'bandpass',.8);tone(125,.11,'triangle',.035);}
+}
 
 function buildKey(){
   const group=new THREE.Group(),gold=new THREE.MeshPhysicalMaterial({color:0xc9a25d,metalness:.78,roughness:.22});
