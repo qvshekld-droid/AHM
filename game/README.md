@@ -1,23 +1,34 @@
-# فرار از مهدی — 3D browser game
+# فرار از مهدی — بازی سه‌بعدی
 
-The project uses Three.js and a Cloudflare Worker to deliver the game, GLB models and textures.
+A browser-based third-person palace escape game, served by the Cloudflare Worker.
 
-## Play
-Live Worker: https://farar-az-mehdi.x052422.workers.dev/
+## Run
+Open the deployed Worker URL. The Worker serves the HTML, CSS and Three.js game module directly, while caching the two large binary GLB models at the edge.
+
+## Gameplay
+- Explore the palace grounds and collect the key.
+- Choose one of four original procedural Iranian vehicles: Pride 131, Peugeot 405 GLX, Paykan Classic, or Nissan Zamyad pickup.
+- Enter the car, drive through the north avenue and reach the exit gate.
 
 ## Desktop controls
-- Walk: standard WASD / arrow keys.
-- Look: move the mouse; Pointer Lock starts after pressing the Start button. Press Esc to release the cursor.
-- Interact: E or F.
-- Sprint: Shift.
-- Drive: W throttle, S brake/reverse, A/D steering, Space handbrake, H horn.
-- Exit a parked vehicle: E or F.
+- WASD: move on foot; accelerate and steer while driving.
+- Mouse movement: rotate the camera (Pointer Lock starts after the initial click).
+- Shift: sprint on foot.
+- E or F: interact, enter or exit the car.
+- Space: handbrake.
+- H: horn.
+- Escape: release Pointer Lock.
 
-No keyboard mapping is permanently shown on the game screen.
+There is no keyboard guide overlay in the HUD.
 
-## Mobile
-Use the left joystick to move, drag on the right-side look area to rotate the camera, and use the touch action/sprint controls.
+## Audio
+Engine RPM, throttle, intake, road noise, brakes, gear changes, tire skid, impacts, horn, footsteps, fountain water, wind and distant birds are synthesized locally with the Web Audio API. Audio starts after the first user interaction to comply with browser autoplay restrictions.
 
-## Assets
-See [CREDITS.md](./CREDITS.md) for all model sources and licenses.
-The palace, four vehicles and character load as complete GLB models. Vehicles also load their animation clips; the character uses a 74-joint rig.
+## Loading and cache behavior
+- Palace and character GLB requests are shared through a per-page promise cache to prevent duplicate downloads.
+- The Worker requests immutable upstream assets using Cloudflare edge caching.
+- Binary asset responses carry long-lived browser cache headers.
+- Iranian vehicles are generated locally and do not require three extra car downloads.
+
+## Sources and licenses
+See [CREDITS.md](./CREDITS.md) for asset attribution and vehicle reference dimensions.
