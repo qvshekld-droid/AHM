@@ -8,7 +8,9 @@ const TEXTURES = new Set([
   "red_brick_03_diff_1k.jpg",
   "red_brick_03_nor_gl_1k.jpg",
   "asphalt_02_diff_1k.jpg",
-  "asphalt_02_nor_gl_1k.jpg"
+  "asphalt_02_nor_gl_1k.jpg",
+  "concrete_pavement_diff_1k.jpg",
+  "concrete_pavement_nor_gl_1k.jpg"
 ]);
 function mime(path) {
   if (path.endsWith(".html")) return "text/html; charset=utf-8";
