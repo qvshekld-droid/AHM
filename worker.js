@@ -45,7 +45,12 @@ let scene,camera,renderer,player,enemy,heater,keyObj,door,clock,started=false,he
 const keys={},touchMove={forward:false,back:false,left:false,right:false};
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const mat=(color,roughness=.85)=>new THREE.MeshStandardMaterial({color,roughness});
-const wallMat=mat(0x596273),floorMat=mat(0x303b49),wood=mat(0x70472e),dark=mat(0x1b2532),cream=mat(0xc9b99b),red=mat(0x9e4935),blue=mat(0x466b8b);
+function proceduralTexture(kind){const c=document.createElement('canvas');c.width=512;c.height=512;const g=c.getContext('2d');if(kind==='wall'){g.fillStyle='#24475a';g.fillRect(0,0,512,512);for(let y=0;y<512;y+=32)for(let x=0;x<512;x+=32){g.fillStyle=((x+y)/32)%2?'#2b5364':'#315c6b';g.fillRect(x+2,y+2,28,28);g.strokeStyle='#66818a';g.strokeRect(x+5,y+5,22,22);g.fillStyle='#b9a47b';g.beginPath();g.arc(x+16,y+16,3,0,Math.PI*2);g.fill()}}else if(kind==='floor'){g.fillStyle='#70472f';g.fillRect(0,0,512,512);for(let y=0;y<512;y+=42){g.fillStyle=y%84?'#8a5939':'#795034';g.fillRect(0,y,512,39);g.strokeStyle='#432b20';g.strokeRect(0,y,512,39);for(let x=(y%84?0:80);x<512;x+=160)g.strokeRect(x,y,1,39)}}else{g.fillStyle='#263a56';g.fillRect(0,0,512,512);g.fillStyle='#a13d50';g.fillRect(24,24,464,464);g.strokeStyle='#e2c58b';g.lineWidth=9;g.strokeRect(38,38,436,436);g.lineWidth=3;g.strokeRect(58,58,396,396);for(let y=78;y<450;y+=34)for(let x=78;x<450;x+=34){g.save();g.translate(x,y);g.rotate(Math.PI/4);g.fillStyle=(x+y)%3?'#e7d6a5':'#234b68';g.fillRect(-8,-8,16,16);g.strokeStyle='#f0d7a2';g.strokeRect(-12,-12,24,24);g.restore()}}const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;return t}
+const wallTex=proceduralTexture('wall'),floorTex=proceduralTexture('floor'),rugTex=proceduralTexture('rug');
+const audio={ctx:null,master:null,ambient:null,lastStep:0};
+function sound(type){if(!audio.ctx)return;const c=audio.ctx,now=c.currentTime,osc=c.createOscillator(),gain=c.createGain();osc.connect(gain);gain.connect(audio.master);const settings={key:[880,.16,'sine'],heater:[95,.45,'triangle'],door:[145,.28,'sawtooth'],step:[72,.07,'triangle']};const [hz,dur,wave]=settings[type]||settings.step;osc.type=wave;osc.frequency.setValueAtTime(hz,now);if(type==='key')osc.frequency.exponentialRampToValueAtTime(1320,now+dur);if(type==='door')osc.frequency.exponentialRampToValueAtTime(55,now+dur);gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(type==='step'?.11:.18,now+.015);gain.gain.exponentialRampToValueAtTime(.0001,now+dur);osc.start(now);osc.stop(now+dur+.03)}
+function startAudio(){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;if(!audio.ctx){audio.ctx=new AC();audio.master=audio.ctx.createGain();audio.master.gain.value=.42;audio.master.connect(audio.ctx.destination);const buffer=audio.ctx.createBuffer(1,audio.ctx.sampleRate*2,audio.ctx.sampleRate),data=buffer.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=(Math.random()*2-1)*.12;const noise=audio.ctx.createBufferSource();noise.buffer=buffer;noise.loop=true;const filter=audio.ctx.createBiquadFilter();filter.type='lowpass';filter.frequency.value=280;const hum=audio.ctx.createGain();hum.gain.value=.10;noise.connect(filter);filter.connect(hum);hum.connect(audio.master);noise.start();audio.ambient=hum}audio.ctx.resume()}
+const wallMat=new THREE.MeshStandardMaterial({map:wallTex,roughness:.96}),floorMat=new THREE.MeshStandardMaterial({map:floorTex,roughness:.82}),wood=mat(0x70472e),dark=mat(0x1b2532),cream=mat(0xc9b99b),red=mat(0x9e4935),blue=mat(0x466b8b);
 function box(w,h,d,m,x,y,z){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;scene.add(o);return o}
 function sphere(r,m,x,y,z){const o=new THREE.Mesh(new THREE.SphereGeometry(r,20,16),m);o.position.set(x,y,z);o.castShadow=true;scene.add(o);return o}
 function toast(t){$('toast').textContent=t;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2100)}
@@ -53,9 +58,9 @@ function makeRoom(){
  scene=new THREE.Scene();scene.background=new THREE.Color(0x101a29);scene.fog=new THREE.Fog(0x101a29,10,26);
  camera=new THREE.PerspectiveCamera(73,innerWidth/innerHeight,.1,80);camera.position.set(0,1.65,5.6);
  renderer=new THREE.WebGLRenderer({antialias:true, powerPreference:'high-performance'});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.8));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;$('game').appendChild(renderer.domElement);
- scene.add(new THREE.HemisphereLight(0xaec9ed,0x453222,1.15));const lamp=new THREE.PointLight(0xffd5a0,24,16);lamp.position.set(0,3.4,0);lamp.castShadow=true;scene.add(lamp);
+ scene.add(new THREE.HemisphereLight(0xaec9ed,0x453222,1.15));const lamp=new THREE.PointLight(0xffd5a0,30,17);lamp.position.set(0,3.4,0);lamp.castShadow=true;scene.add(lamp);
  const cold=new THREE.PointLight(0x6a9bcf,12,10);cold.position.set(-5,2,-4);scene.add(cold);
- box(16,.3,16,floorMat,0,-.18,0);box(16,5,.3,wallMat,0,2.4,-8);box(16,5,.3,wallMat,0,2.4,8);box(.3,5,16,wallMat,-8,2.4,0);box(.3,5,16,wallMat,8,2.4,0);
+ box(16,.3,16,floorMat,0,-.18,0);const rug=new THREE.Mesh(new THREE.PlaneGeometry(8,6),new THREE.MeshStandardMaterial({map:rugTex,roughness:1}));rug.rotation.x=-Math.PI/2;rug.position.set(0,.012,1);rug.receiveShadow=true;scene.add(rug);box(16,5,.3,wallMat,0,2.4,-8);box(16,5,.3,wallMat,0,2.4,8);box(.3,5,16,wallMat,-8,2.4,0);box(.3,5,16,wallMat,8,2.4,0);
  // ceiling beams and rug
  box(16,.25,16,mat(0x202c3b),0,5,0);
  box(5,.06,4,mat(0x7d4a36),0,.02,0);
@@ -63,8 +68,8 @@ function makeRoom(){
  // windows, snowy blue glow
  box(2.4,1.8,.12,mat(0x243f5c),-4.8,2.8,-7.78);box(2.2,1.6,.04,mat(0x7299b5),-4.8,2.8,-7.68);
  box(.08,1.8,.1,cream,-4.8,2.8,-7.58);box(2.4,.08,.1,cream,-4.8,2.8,-7.58);
- // furniture
- box(3.2,.35,1.4,wood,-4.8,.55,-2.8);box(3.4,.35,1.55,red,-4.8,.9,-2.8);
+ // detailed cabinet and living-room props
+ box(3.2,.35,1.4,wood,-4.8,.55,-2.8);for(let x of [-5.8,-4.8,-3.8]){box(.82,.78,.08,dark,x,.98,-2.04);sphere(.045,mat(0xd7b16b),x+.28,1.02,-1.98)}const shade=new THREE.Mesh(new THREE.CylinderGeometry(.28,.42,.48,20),cream);shade.position.set(-6.1,2,-2.8);scene.add(shade);const lampBulb=new THREE.PointLight(0xffd49a,9,7);lampBulb.position.set(-6.1,1.75,-2.8);scene.add(lampBulb);const pot=new THREE.Mesh(new THREE.CylinderGeometry(.22,.16,.32,16),mat(0x2d8190));pot.position.set(-3.65,1.1,-2.8);scene.add(pot);for(let i=0;i<7;i++){const leaf=new THREE.Mesh(new THREE.ConeGeometry(.12,.75,8),mat(0x7d9d55));leaf.position.set(-3.65+Math.sin(i)*.22,1.58+Math.cos(i)*.12,-2.8+Math.cos(i)*.2);leaf.rotation.z=Math.sin(i)*.65;scene.add(leaf)}box(3.4,.35,1.55,red,-4.8,.9,-2.8);
  for(let x of [-6,-3.6])for(let z of [-3.35,-2.25])box(.16,.55,.16,wood,x,.27,z);
  box(1.7,.45,.8,blue,4.7,.48,-4.5);box(1.8,.45,.9,blue,4.7,.95,-4.5);
  box(1.5,.9,.5,wood,4.7,1.55,-4.5);
@@ -102,19 +107,20 @@ function interact(){
  if(!started||won||lost)return;
  const p=new THREE.Vector3(player.position.x,0,player.position.z);
  const hp=new THREE.Vector3(-5.4,0,2.8);
- if(p.distanceTo(hp)<2.1&&!heaterOn){heaterOn=true;score+=100;toast('🔥 بخاری روشن شد! مهدی متوجه شد... فرار کن!');const fire=new THREE.PointLight(0xff6a24,20,8);fire.position.set(-5.4,1,3.4);scene.add(fire);heater.userData.fire=fire;return}
- if(!hasKey&&p.distanceTo(new THREE.Vector3(4.2,0,2.4))<1.6){hasKey=true;keyObj.visible=false;score+=250;toast('🗝️ کلید رو پیدا کردی! حالا برو سمت در خروج.');return}
- if(hasKey&&p.distanceTo(new THREE.Vector3(0,0,-7.2))<2){won=true;score+=500;finish(true);return}
+ if(p.distanceTo(hp)<2.1&&!heaterOn){heaterOn=true;sound('heater');score+=100;toast('🔥 بخاری روشن شد! مهدی متوجه شد... فرار کن!');const fire=new THREE.PointLight(0xff6a24,20,8);fire.position.set(-5.4,1,3.4);scene.add(fire);heater.userData.fire=fire;return}
+ if(!hasKey&&p.distanceTo(new THREE.Vector3(4.2,0,2.4))<1.6){sound('key');hasKey=true;keyObj.visible=false;score+=250;toast('🗝️ کلید رو پیدا کردی! حالا برو سمت در خروج.');return}
+ if(hasKey&&p.distanceTo(new THREE.Vector3(0,0,-7.2))<2){sound('door');won=true;score+=500;finish(true);return}
  toast(heaterOn?'کلید رو پیدا کن و به در برس!':'به بخاری نزدیک شو و E بزن.');
 }
 function finish(success){started=false;$('overlay').style.display='grid';$('overlay').querySelector('h1').innerHTML=success?'🎉 <em>فرار کردی!</em>':'😅 <em>مهدی رسید!</em>';$('overlay').querySelector('.sub').textContent=success?'آفرین! از خونه فرار کردی. امتیاز نهایی: '+score:'این بار مهدی گرفتت! دوباره تلاش کن و مسیرت رو بهتر انتخاب کن.';$('start').textContent='بازی دوباره';if(document.pointerLockElement)document.exitPointerLock()}
 function start(){
- $('overlay').style.display='none';if(!scene)makeRoom();player=new THREE.Group();player.position.set(0,0,5.7);scene.add(player);enemy.position.set(0,0,-4.7);enemy.rotation.set(0,Math.PI,0);keyObj.visible=true;keyObj.position.set(4.2,.8,2.4);heaterOn=false;hasKey=false;won=false;lost=false;score=0;elapsed=0;started=true;lookYaw=0;lookPitch=0;clock=new THREE.Clock();$('score').textContent='⭐ ۰ امتیاز';$('objective').innerHTML='🎯 مأموریت: بخاری را روشن کن، کلید را پیدا کن و از خانه خارج شو.<div id="progress"><div id="bar"></div></div>';toast('اول بخاری رو روشن کن؛ بعد دنبال کلید بگرد!');animate();if(innerWidth>700)renderer.domElement.requestPointerLock?.()
+ startAudio();$('overlay').style.display='none';if(!scene)makeRoom();player=new THREE.Group();player.position.set(0,0,5.7);scene.add(player);enemy.position.set(0,0,-4.7);enemy.rotation.set(0,Math.PI,0);keyObj.visible=true;keyObj.position.set(4.2,.8,2.4);heaterOn=false;hasKey=false;won=false;lost=false;score=0;elapsed=0;started=true;lookYaw=0;lookPitch=0;clock=new THREE.Clock();$('score').textContent='⭐ ۰ امتیاز';$('objective').innerHTML='🎯 مأموریت: بخاری را روشن کن، کلید را پیدا کن و از خانه خارج شو.<div id="progress"><div id="bar"></div></div>';toast('اول بخاری رو روشن کن؛ بعد دنبال کلید بگرد!');animate();if(innerWidth>700)renderer.domElement.requestPointerLock?.()
 }
 function animate(){
  if(!started)return;requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.05);elapsed+=dt;
  const forward=keys.KeyW||keys.ArrowUp||touchMove.forward,back=keys.KeyS||keys.ArrowDown||touchMove.back,left=keys.KeyA||keys.ArrowLeft||touchMove.left,right=keys.KeyD||keys.ArrowRight||touchMove.right;
  let dx=(right?1:0)-(left?1:0),dz=(back?1:0)-(forward?1:0);const len=Math.hypot(dx,dz)||1;dx/=len;dz/=len;
+ const moving=!!(dx||dz);if(moving&&elapsed-audio.lastStep>(run||keys.ShiftLeft?.28:.48)){sound('step');audio.lastStep=elapsed}
  const speed=(run||keys.ShiftLeft?5.4:3.25)*dt;const sin=Math.sin(lookYaw),cos=Math.cos(lookYaw);
  const mx=(dx*cos+dz*sin)*speed,mz=(-dx*sin+dz*cos)*speed;
  player.position.x=clamp(player.position.x+mx,-7.1,7.1);player.position.z=clamp(player.position.z+mz,-7.1,7.1);
