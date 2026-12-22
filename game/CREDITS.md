@@ -30,3 +30,10 @@ This game is a new implementation. It does not copy code from other game reposit
 ## Original game assets
 - The sedan body mesh, Iranian courtyard, bazaar layout, domes, tilework, fountain, collision layout, controls, gameplay and audio logic are authored for this project.
 - A public Saipa Pride GLB without a clear redistribution license was deliberately not copied into this project.
+
+## Decorative room models
+- **Marquetry table** by Virtual Museums of Małopolska, from Sketchfab, CC BY 4.0. Original GLB streamed unmodified.
+- Source: https://sketchfab.com/3d-models/marquetry-table-689d68be94b24799b588fd0936b5ddc0
+- **Candle Holder** by Vanya Mazalevich, from Sketchfab, CC BY 4.0. Original GLB streamed unmodified.
+- Source: https://sketchfab.com/3d-models/candle-holder-38c0f8b4df1b41e092e8cdc623b3b6ff
+- Both binary files are provided by `OtroMigala/the-living-book` under the original asset licenses; see its [CREDITS.md](https://github.com/OtroMigala/the-living-book/blob/main/CREDITS.md).
