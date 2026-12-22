@@ -273,32 +273,52 @@ function endGame(){
 function closestInteractable(){
   if(state.mode==='walk'){
     let best=null,dist=100;
-    if(!state.hasKey){const d=Math.hypot(state.player.x,state.player.z-8);if(d<3.2){best={type:'key',distance:d};dist=d;}}
+    if(!state.hasKey){const d=Math.hypot(state.player.x,state.player.z-10);if(d<3.2){best={type:'key',distance:d};dist=d;}}
     for(const v of vehicles){const d=Math.hypot(state.player.x-v.group.position.x,state.player.z-v.group.position.z);if(d<5.2&&d<dist){best={type:'vehicle',vehicle:v,distance:d};dist=d;}}
     return best;
   }
-  if(state.mode==='drive'&&Math.abs(state.activeVehicle.speed)<.7)return {type:'exitVehicle',distance:0};
+  if(state.mode==='drive'&&Math.abs(state.activeVehicle.speed)<.5)return {type:'exitVehicle',distance:0};
   return null;
 }
 function interact(){
-  if(!state.started)return;const target=closestInteractable();if(!target){toast('چیزی برای تعامل نزدیکت نیست.');return;}
+  if(!state.started)return;
+  const target=closestInteractable();if(!target){toast('به کلید یا یکی از خودروها نزدیک شو.');return;}
   if(target.type==='key'){
-    state.hasKey=true;keyModel.visible=false;pickupSound();mission('کلید پیدا شد','به خودروهای جلوی قصر برو و یکی را انتخاب کن.');toast('کلید طلایی را برداشتی.');
+    state.hasKey=true;keyModel.visible=false;pickupSound();
+    if(state.actions.grasp)state.actions.grasp.reset().fadeIn(.12).play();
+    mission('کلید پیدا شد','به خودروهای جلوی دروازه برو و یکی را انتخاب کن.');toast('کلید طلایی را برداشتی.');
   }else if(target.type==='vehicle'){
     if(!state.hasKey){toast('اول کلید قصر را پیدا کن.');return;}
-    state.activeVehicle=target.vehicle;state.mode='drive';playerRig.visible=false;$('mode-label').textContent=target.vehicle.name;
-    mission('فرار از قصر','از مسیر سنگ‌فرش عبور کن و از دروازهٔ شمالی خارج شو.');tone(88,.42,'sawtooth',.16);
+    const v=target.vehicle;state.activeVehicle=v;state.mode='drive';playerRig.visible=false;
+    state.cameraOffset=0;playDoor(v,true);
+    $('mode-label').textContent=v.name;mission('فرار از قصر','از جادهٔ خروجی قصر عبور کن.');tone(78,.42,'sawtooth',.16);
   }else if(target.type==='exitVehicle'){
-    const v=state.activeVehicle,offset=new THREE.Vector3(2.8,0,0).applyAxisAngle(new THREE.Vector3(0,1,0),v.group.rotation.y),spot=v.group.position.clone().add(offset);
-    if(!blocked(spot.x,spot.z,.6)){state.player.set(spot.x,0,spot.z);playerRig.position.copy(state.player);playerRig.visible=true;state.mode='walk';state.activeVehicle=null;$('mode-label').textContent='پیاده';mission('محوطهٔ قصر','می‌توانی دوباره سوار خودرو شوی.');}
-    else toast('کنار خودرو فضای کافی برای پیاده شدن نیست.');
+    const v=state.activeVehicle;
+    const side=new THREE.Vector3(-1,0,0).applyAxisAngle(new THREE.Vector3(0,1,0),v.group.rotation.y);
+    const spot=v.group.position.clone().addScaledVector(side,v.width/2+1.0);
+    if(!blocked(spot.x,spot.z,.55)){
+      playDoor(v,true);
+      state.yaw=v.group.rotation.y+state.cameraOffset;
+      state.player.set(spot.x,0,spot.z);playerRig.position.copy(state.player);playerRig.visible=true;
+      state.mode='walk';state.activeVehicle=null;$('mode-label').textContent='پیاده';
+    }else toast('کنار خودرو فضای کافی برای پیاده شدن نیست.');
   }
 }
+
 function blocked(x,z,radius){
-  if(x < -47+radius || x > 47-radius || z < -34+radius || z > 170-radius)return true;
-  for(const o of collisionBoxes){const cx=Math.max(o.x-o.hx,Math.min(x,o.x+o.hx)),cz=Math.max(o.z-o.hz,Math.min(z,o.z+o.hz));if((x-cx)**2+(z-cz)**2<radius*radius)return true;}
+  if(x < -48+radius || x > 48-radius || z < -42+radius || z > 165-radius)return true;
+  for(const o of collisionBoxes){
+    const cx=Math.max(o.x-o.hx,Math.min(x,o.x+o.hx)),cz=Math.max(o.z-o.hz,Math.min(z,o.z+o.hz));
+    if((x-cx)**2+(z-cz)**2<radius*radius)return true;
+  }
+  for(const v of vehicles){
+    if(v===state.activeVehicle)continue;
+    const dx=x-v.group.position.x,dz=z-v.group.position.z,r=radius+Math.max(1.15,v.width*.46);
+    if(dx*dx+dz*dz<r*r)return true;
+  }
   return false;
 }
+
 function updateWalk(dt){
   const f=(state.keys.has('w')||state.keys.has('arrowup')?1:0)-(state.keys.has('s')||state.keys.has('arrowdown')?1:0)-state.joyY;
   const s=(state.keys.has('d')||state.keys.has('arrowright')?1:0)-(state.keys.has('a')||state.keys.has('arrowleft')?1:0)+state.joyX;
@@ -310,70 +330,121 @@ function updateWalk(dt){
   if(state.elapsed-state.stepClock>.38){stepSound();state.stepClock=state.elapsed;}
 }
 function updateDrive(dt){
-  const v=state.activeVehicle;
+  const v=state.activeVehicle;if(!v)return;
   const throttle=(state.keys.has('w')||state.keys.has('arrowup')?1:0)-(state.keys.has('s')||state.keys.has('arrowdown')?1:0);
-  const steer=(state.keys.has('d')||state.keys.has('arrowright')?1:0)-(state.keys.has('a')||state.keys.has('arrowleft')?1:0)+state.joyX;
-  const handbrake=state.keys.has(' '),accel=throttle>0?10:throttle<0?7:0;
-  v.speed+=throttle*accel*dt;if(throttle===0)v.speed=THREE.MathUtils.damp(v.speed,0,handbrake?9:1.7,dt);
-  v.speed=THREE.MathUtils.clamp(v.speed,-7,26);if(handbrake)v.speed=THREE.MathUtils.damp(v.speed,0,7,dt);
-  const steerPower=Math.min(1,Math.abs(v.speed)/4);v.group.rotation.y+=steer*1.22*steerPower*dt*Math.sign(v.speed||1);
-  const dx=Math.sin(v.group.rotation.y)*v.speed*dt,dz=Math.cos(v.group.rotation.y)*v.speed*dt,nx=v.group.position.x+dx,nz=v.group.position.z+dz;
-  if(!blocked(nx,nz,2.25)){v.group.position.x=nx;v.group.position.z=nz;}else{v.speed*=-.18;tone(115,.08,'triangle',.1);}
-  if(nz>125&&Math.abs(nx)<14)endGame();
+  const steer=(state.keys.has('d')||state.keys.has('arrowright')?1:0)-(state.keys.has('a')||state.keys.has('arrowleft')?1:0);
+  const handbrake=state.keys.has(' '),acceleration=throttle>0?10:throttle<0?8:0;
+  v.speed+=throttle*acceleration*dt;
+  if(throttle===0)v.speed=THREE.MathUtils.damp(v.speed,0,handbrake?8:1.55,dt);
+  v.speed=THREE.MathUtils.clamp(v.speed,-8,26);
+  if(handbrake)v.speed=THREE.MathUtils.damp(v.speed,0,7.5,dt);
+  v.steer=THREE.MathUtils.damp(v.steer,steer,5.5,dt);
+  const steerPower=Math.min(1,Math.abs(v.speed)/3.2);
+  v.group.rotation.y+=v.steer*1.18*steerPower*dt*Math.sign(v.speed||1);
+  const dx=Math.sin(v.group.rotation.y)*v.speed*dt,dz=Math.cos(v.group.rotation.y)*v.speed*dt;
+  const nx=v.group.position.x+dx,nz=v.group.position.z+dz;
+  if(!blocked(nx,nz,Math.max(1.25,v.width*.48))){v.group.position.x=nx;v.group.position.z=nz;}
+  else{v.speed*=-.14;tone(105,.07,'triangle',.08);}
+  const wheel=v.actions['wheel-roll'];if(wheel){wheel.paused=Math.abs(v.speed)<.12;wheel.timeScale=v.speed/4.5;}
+  const steering=v.actions.steer,steerClip=v.gltf.animations.find(c=>c.name.toLowerCase()==='steer');
+  if(steering&&steerClip){
+    steering.paused=true;
+    steering.time=steerClip.duration*(.5+v.steer*.42);
+    v.mixer.update(0);
+  }
+  if(v.group.position.z>145&&Math.abs(v.group.position.x)<15)endGame();
 }
 function cameraUpdate(dt){
-  const target=state.mode==='drive'?state.activeVehicle.group.position:state.player;
-  const distance=state.mode==='drive'?11.8:7.8,height=state.mode==='drive'?5.2:3.4;
-  const desired=target.clone().add(new THREE.Vector3(Math.sin(state.yaw)*distance,height,-Math.cos(state.yaw)*distance));
-  camera.position.lerp(desired,1-Math.exp(-5.2*dt));camera.lookAt(target.x,target.y+(state.mode==='drive'?1.1:1.35),target.z);
+  const driving=state.mode==='drive'&&state.activeVehicle;
+  const target=driving?state.activeVehicle.group.position:state.player;
+  const lookYaw=driving?state.activeVehicle.group.rotation.y+state.cameraOffset:state.yaw;
+  const distance=driving?11.8:7.8,height=driving?5:3.6;
+  const desired=target.clone().add(new THREE.Vector3(-Math.sin(lookYaw)*distance,height,-Math.cos(lookYaw)*distance));
+  camera.position.lerp(desired,1-Math.exp(-5.3*dt));
+  camera.lookAt(target.x,target.y+(driving?1.15:1.35),target.z);
 }
 function updatePrompts(){
   state.prompt=closestInteractable();const element=$('interaction-prompt');
   if(!state.prompt){element.classList.add('hidden');return;}
-  element.textContent=state.prompt.type==='key'?'E · برداشتن کلید':state.prompt.type==='vehicle'?'E · سوار شدن':'E · پیاده شدن';
+  element.textContent=state.prompt.type==='key'?'برداشتن کلید':state.prompt.type==='vehicle'?'سوار شدن به خودرو':'پیاده شدن';
   element.classList.remove('hidden');
 }
 function bindInputs(){
-  window.addEventListener('keydown',e=>{const k=e.key.toLowerCase();state.keys.add(k);if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();if(k==='e'||k==='f')interact();if(k==='shift')state.sprint=true;if(k==='h')honk();});
+  window.addEventListener('keydown',e=>{
+    const k=e.key.toLowerCase();state.keys.add(k);
+    if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();
+    if(k==='e'||k==='f')interact();if(k==='shift')state.sprint=true;if(k==='h')honk();
+  });
   window.addEventListener('keyup',e=>{const k=e.key.toLowerCase();state.keys.delete(k);if(k==='shift')state.sprint=false;});
-  renderer.domElement.addEventListener('click',()=>{if(state.started&&!matchMedia('(pointer:coarse)').matches&&document.pointerLockElement!==renderer.domElement)requestMouseLock();});
+  renderer.domElement.addEventListener('click',()=>{
+    if(state.started&&!matchMedia('(pointer:coarse)').matches&&document.pointerLockElement!==renderer.domElement)requestMouseLock();
+  });
   document.addEventListener('pointerlockchange',()=>document.body.classList.toggle('pointer-locked',document.pointerLockElement===renderer.domElement));
-  document.addEventListener('mousemove',e=>{if(!state.started||matchMedia('(pointer:coarse)').matches)return;const dx=document.pointerLockElement===renderer.domElement?(e.movementX||0):0,dy=document.pointerLockElement===renderer.domElement?(e.movementY||0):0;state.yaw-=dx*.0023;state.pitch=THREE.MathUtils.clamp(state.pitch+dy*.0017,-.12,.62);});
+  document.addEventListener('mousemove',e=>{
+    if(!state.started||matchMedia('(pointer:coarse)').matches)return;
+    const dx=document.pointerLockElement===renderer.domElement?(e.movementX||0):0;
+    const dy=document.pointerLockElement===renderer.domElement?(e.movementY||0):0;
+    if(state.mode==='drive')state.cameraOffset+=dx*.0023;else state.yaw+=dx*.0023;
+    state.pitch=THREE.MathUtils.clamp(state.pitch+dy*.0017,-.12,.62);
+  });
   const stick=$('joystick'),knob=$('joystick-knob');let id=null;
   const moveStick=e=>{const r=stick.getBoundingClientRect(),dx=e.clientX-r.left-r.width/2,dy=e.clientY-r.top-r.height/2,k=Math.min(1,42/(Math.hypot(dx,dy)||1));state.joyX=dx*k/42;state.joyY=-dy*k/42;knob.style.transform='translate('+state.joyX*34+'px,'+(-state.joyY)*34+'px)';};
-  stick.addEventListener('pointerdown',e=>{id=e.pointerId;stick.setPointerCapture(id);moveStick(e);});stick.addEventListener('pointermove',e=>{if(e.pointerId===id)moveStick(e);});
-  const release=()=>{id=null;state.joyX=state.joyY=0;knob.style.transform='translate(0,0)';};stick.addEventListener('pointerup',release);stick.addEventListener('pointercancel',release);
+  stick.addEventListener('pointerdown',e=>{id=e.pointerId;stick.setPointerCapture(id);moveStick(e);});
+  stick.addEventListener('pointermove',e=>{if(e.pointerId===id)moveStick(e);});
+  const release=()=>{id=null;state.joyX=state.joyY=0;knob.style.transform='translate(0,0)';};
+  stick.addEventListener('pointerup',release);stick.addEventListener('pointercancel',release);
   let lookId=null,lx=0,ly=0;const look=$('look-zone');
   look.addEventListener('pointerdown',e=>{lookId=e.pointerId;look.setPointerCapture(lookId);lx=e.clientX;ly=e.clientY;});
-  look.addEventListener('pointermove',e=>{if(lookId===e.pointerId){state.yaw-=(e.clientX-lx)*.008;state.pitch=THREE.MathUtils.clamp(state.pitch+(e.clientY-ly)*.004,-.12,.62);lx=e.clientX;ly=e.clientY;}});
+  look.addEventListener('pointermove',e=>{
+    if(lookId===e.pointerId){
+      const dx=e.clientX-lx,dy=e.clientY-ly;
+      if(state.mode==='drive')state.cameraOffset+=dx*.008;else state.yaw+=dx*.008;
+      state.pitch=THREE.MathUtils.clamp(state.pitch+dy*.004,-.12,.62);lx=e.clientX;ly=e.clientY;
+    }
+  });
   look.addEventListener('pointerup',()=>lookId=null);look.addEventListener('pointercancel',()=>lookId=null);
   $('action-button').addEventListener('pointerdown',e=>{e.preventDefault();interact();});
-  const sprint=$('sprint-button');sprint.addEventListener('pointerdown',e=>{e.preventDefault();state.sprint=true;});for(const ev of ['pointerup','pointerleave','pointercancel'])sprint.addEventListener(ev,()=>state.sprint=false);
+  const sprint=$('sprint-button');sprint.addEventListener('pointerdown',e=>{e.preventDefault();state.sprint=true;});
+  for(const ev of ['pointerup','pointerleave','pointercancel'])sprint.addEventListener(ev,()=>state.sprint=false);
 }
 const clock=new THREE.Clock();
 function frame(){
   requestAnimationFrame(frame);const dt=Math.min(clock.getDelta(),.035);state.elapsed+=dt;
-  if(state.started){if(state.mode==='walk')updateWalk(dt);else updateDrive(dt);if(state.mixer)state.mixer.update(dt);updatePrompts();cameraUpdate(dt);engineSound();}
-  else{const a=state.elapsed*.035;camera.position.lerp(new THREE.Vector3(Math.sin(a)*92,39,Math.cos(a)*92+15),1-Math.exp(-.4*dt));camera.lookAt(0,9,0);}
+  if(state.started){
+    if(state.mode==='walk')updateWalk(dt);else updateDrive(dt);
+    if(state.mixer)state.mixer.update(dt);
+    for(const v of vehicles){v.mixer.update(dt);if(v.doorTimer>0&&(v.doorTimer-=dt)<=0)playDoor(v,false);}
+    updatePrompts();cameraUpdate(dt);engineSound();
+  }else{
+    const a=state.elapsed*.035;
+    camera.position.lerp(new THREE.Vector3(Math.sin(a)*82,32,Math.cos(a)*82+10),1-Math.exp(-.4*dt));
+    camera.lookAt(0,8,0);
+  }
   renderer.render(scene,camera);
 }
 window.addEventListener('game:start',startGame);window.addEventListener('game:restart',restartGame);
 window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.65));if(innerWidth>=760)$('mobile-controls').classList.add('hidden');});
 async function boot(){
- try{
-  progress(6,'راه‌اندازی موتور سه‌بعدی...');createEnvironment();frame();
-  progress(15,'بارگذاری قصر سلطنتی...');await loadPalace();
-  progress(40,'بارگذاری خودروهای سه‌بعدی...');
-  const results=await Promise.allSettled([
-    loadVehicle('/assets/car-sedan.glb','سدان سفید',{x:0,z:53,yaw:0}),
-    loadVehicle('/assets/car-drift.glb','سدان دریفت',{x:-8,z:53,yaw:0}),
-    loadVehicle('/assets/car-jdm.glb','کوپه اسپرت',{x:8,z:53,yaw:0})
-  ]);
-  if(!results.some(r=>r.status==='fulfilled'))throw new Error('مدل‌های خودرو دریافت نشدند.');
-  progress(78,'بارگذاری شخصیت سه‌بعدی...');playerRig=await loadCharacter();playerRig.position.copy(state.player);scene.add(playerRig);
-  buildKey();progress(95,'آماده‌سازی صدا و کنترل‌ها...');bindInputs();progress(100,'آماده‌ی شروع');
-  await new Promise(r=>setTimeout(r,300));state.ready=true;window.__GAME_BOOT_STATE__.ready=true;$('start-button').disabled=false;
-  $('asset-note').textContent='قصر، سه خودرو و شخصیت سه‌بعدی آماده‌اند.';$('boot-screen').classList.add('hidden');$('menu-screen').classList.remove('hidden');
- }catch(error){console.error('[game boot]',error);fail(error?.message||String(error));}
+  try{
+    progress(6,'راه‌اندازی موتور سه‌بعدی...');createEnvironment();frame();
+    progress(18,'بارگذاری قصر سلطنتی و باغ...');await loadPalace();
+    progress(45,'بارگذاری ناوگان خودروهای سه‌بعدی...');
+    const specs=[
+      ['/assets/car-sedan.glb','سدان چهاردر',{x:-9,z:48,yaw:0}],
+      ['/assets/car-drift.glb','هاچ‌بک سه‌در',{x:-3,z:48,yaw:0}],
+      ['/assets/car-jdm.glb','هاچ‌بک پنج‌در',{x:3,z:48,yaw:0}],
+      ['/assets/car-city.glb','خودروی شهری',{x:9,z:48,yaw:0}]
+    ];
+    const results=await Promise.allSettled(specs.map(([url,name,pos])=>loadVehicle(url,name,pos)));
+    const loaded=results.filter(r=>r.status==='fulfilled').length;
+    if(!loaded)throw new Error('هیچ‌کدام از مدل‌های خودرو بارگذاری نشدند.');
+    progress(78,'بارگذاری شخصیت سه‌بعدی و انیمیشن...');
+    playerRig=await loadCharacter();playerRig.position.copy(state.player);scene.add(playerRig);
+    buildKey();progress(94,'اتصال فیزیک، کنترل‌ها و صدای محیط...');
+    bindInputs();progress(100,'آماده‌ی ورود');
+    await new Promise(r=>setTimeout(r,250));state.ready=true;window.__GAME_BOOT_STATE__.ready=true;$('start-button').disabled=false;
+    $('asset-note').textContent='قصر سلطنتی، شخصیت انیمیشنی و '+loaded+' خودروی سه‌بعدی بارگذاری شدند.';
+    $('boot-screen').classList.add('hidden');$('menu-screen').classList.remove('hidden');
+  }catch(error){console.error('[game boot]',error);fail(error?.message||String(error));}
 }
 boot();
