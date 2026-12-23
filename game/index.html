@@ -45,8 +45,8 @@
   <script type="importmap">
     {
       "imports": {
-        "three": "/vendor/build/three.module.js",
-        "three/addons/": "/vendor/examples/jsm/"
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
       }
     }
   </script>
@@ -139,7 +139,8 @@
   <script>
     const gameModule = document.createElement('script');
     gameModule.type = 'module';
-    gameModule.src = '/src/main.js';
+    gameModule.crossOrigin = 'anonymous';
+    gameModule.src = '/src/main.js?v=5.0.3';
     gameModule.onerror = () => {
       document.getElementById('boot-screen').classList.add('hidden');
       document.getElementById('error-screen').classList.remove('hidden');
