@@ -43,6 +43,7 @@ loadingManager.onProgress = (url, loaded, total) => {
 };
 loadingManager.onError = url => console.warn('[GLB load]', url);
 const loader = new GLTFLoader(loadingManager);
+THREE.Cache.enabled = true;
 const gltfPromiseCache = new Map();
 function loadGltfOnce(url) {
   if (!gltfPromiseCache.has(url)) {
@@ -53,6 +54,28 @@ function loadGltfOnce(url) {
     gltfPromiseCache.set(url, promise);
   }
   return gltfPromiseCache.get(url);
+}
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+async function loadGltfCandidates(urls, label) {
+  const errors = [];
+  for (const url of urls) {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        console.info('[asset]', label, 'attempt', attempt, url);
+        const gltf = await Promise.race([
+          loadGltfOnce(url),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('timeout after 45s')), 45000))
+        ]);
+        if (!gltf?.scene) throw new Error('GLTF has no scene');
+        return { gltf, url };
+      } catch (error) {
+        errors.push(url + ' → ' + (error?.message || String(error)));
+        console.warn('[asset retry]', label, attempt, error);
+        if (attempt < 2) await wait(400 * attempt);
+      }
+    }
+  }
+  throw new Error(label + ' بارگذاری نشد: ' + errors.join(' | '));
 }
 const collisionBoxes = [];
 const vehicles = [];
@@ -172,26 +195,75 @@ function normalizeVehicle(model,targetLength=4.55){
   return {width:size.x*scale,length:targetLength};
 }
 async function loadPalace(){
-  const gltf=await loadGltfOnce('/assets/imperial-palace.glb'),model=gltf.scene;
-  model.updateMatrixWorld(true);const bounds=new THREE.Box3().setFromObject(model),size=bounds.getSize(new THREE.Vector3());
-  model.scale.setScalar(58/Math.max(size.x,size.z));model.updateMatrixWorld(true);
-  const scaled=new THREE.Box3().setFromObject(model),center=scaled.getCenter(new THREE.Vector3());
+  const result = await loadGltfCandidates([
+    'https://cdn.3dassets.dev/assets/36222/v1/model.glb',
+    '/assets/imperial-palace.glb',
+    '/assets/palace-versailles.glb'
+  ], 'قصر سلطنتی');
+  const model=result.gltf.scene;
+  model.updateMatrixWorld(true);
+  const bounds=new THREE.Box3().setFromObject(model);
+  const size=bounds.getSize(new THREE.Vector3());
+  if (!Number.isFinite(size.x) || size.x < .1 || size.z < .1) {
+    throw new Error('ابعاد مدل قصر معتبر نیست');
+  }
+  model.scale.setScalar(58/Math.max(size.x,size.z));
+  model.updateMatrixWorld(true);
+  const scaled=new THREE.Box3().setFromObject(model);
+  const center=scaled.getCenter(new THREE.Vector3());
   model.position.set(-center.x,-scaled.min.y,-center.z);
   model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
-  scene.add(model);console.info('Imperial Palace and Garden GLB loaded',size.toArray());return model;
+  scene.add(model);
+  console.info('Palace GLB loaded:',result.url,'dimensions:',size.toArray());
+  return model;
 }
 async function loadCharacter(){
-  const gltf=await loadGltfOnce('/assets/character-scout.glb'),model=gltf.scene;
-  model.updateMatrixWorld(true);const bounds=new THREE.Box3().setFromObject(model);
-  const scale=1.78/Math.max(.001,bounds.getSize(new THREE.Vector3()).y);
-  model.scale.setScalar(scale);model.position.y=-bounds.min.y*scale;model.rotation.y=0;
+  const result=await loadGltfCandidates([
+    'https://cdn.3dassets.dev/assets/32901/v1/model.glb',
+    '/assets/character-scout.glb',
+    '/assets/explorer.glb'
+  ], 'شخصیت اصلی');
+  const gltf=result.gltf,model=gltf.scene;
+  model.updateMatrixWorld(true);
+  const bounds=new THREE.Box3().setFromObject(model);
+  const size=bounds.getSize(new THREE.Vector3());
+  const scale=1.78/Math.max(.001,size.y);
+  model.scale.setScalar(scale);
+  model.position.y=-bounds.min.y*scale;
+  model.rotation.y=0;
   model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
   const group=new THREE.Group();group.add(model);
-  const find=r=>gltf.animations.find(c=>r.test(c.name));
-  const idle=find(/idle/i),walk=find(/walk/i),run=find(/run/i),grasp=find(/grasp/i);
-  state.mixer=new THREE.AnimationMixer(model);
-  state.actions={idle:idle?state.mixer.clipAction(idle):null,walk:walk?state.mixer.clipAction(walk):null,run:run?state.mixer.clipAction(run):null,grasp:grasp?state.mixer.clipAction(grasp):null};
-  if(state.actions.idle)playCharacter('idle');return group;
+  const clips=Array.isArray(gltf.animations)?gltf.animations:[];
+  const find=r=>clips.find(c=>r.test(c.name));
+  const idle=find(/idle|stand/i),walk=find(/walk/i),run=find(/run/i),grasp=find(/grasp|pickup/i);
+  state.mixer=clips.length?new THREE.AnimationMixer(model):null;
+  state.actions={
+    idle:idle&&state.mixer?state.mixer.clipAction(idle):null,
+    walk:walk&&state.mixer?state.mixer.clipAction(walk):null,
+    run:run&&state.mixer?state.mixer.clipAction(run):null,
+    grasp:grasp&&state.mixer?state.mixer.clipAction(grasp):null
+  };
+  if(state.actions.idle)playCharacter('idle');
+  console.info('Character GLB loaded:',result.url,'animations:',clips.map(c=>c.name));
+  return group;
+}
+function makeEmergencyCharacter(){
+  const group=new THREE.Group();
+  const jacket=new THREE.MeshStandardMaterial({color:0x445b67,roughness:.82});
+  const pants=new THREE.MeshStandardMaterial({color:0x242b34,roughness:.9});
+  const skin=new THREE.MeshStandardMaterial({color:0xb98c70,roughness:.82});
+  const boot=new THREE.MeshStandardMaterial({color:0x171a1e,roughness:.9});
+  const torso=addMesh(new THREE.CapsuleGeometry(.31,.58,5,10),jacket,0,1.16,0,group);
+  const head=addMesh(new THREE.SphereGeometry(.22,18,14),skin,0,1.84,0,group);
+  const hair=addMesh(new THREE.SphereGeometry(.225,18,10,0,Math.PI*2,0,Math.PI*.52),boot,0,1.93,0,group);
+  const leftLeg=addMesh(new THREE.CapsuleGeometry(.105,.48,4,8),pants,-.14,.48,0,group);
+  const rightLeg=addMesh(new THREE.CapsuleGeometry(.105,.48,4,8),pants,.14,.48,0,group);
+  const leftArm=addMesh(new THREE.CapsuleGeometry(.085,.48,4,8),jacket,-.39,1.2,0,group);
+  const rightArm=addMesh(new THREE.CapsuleGeometry(.085,.48,4,8),jacket,.39,1.2,0,group);
+  leftArm.rotation.z=-.12;rightArm.rotation.z=.12;
+  group.userData.fallbackParts={leftLeg,rightLeg,leftArm,rightArm};
+  console.warn('Using emergency character only because the main GLB could not be fetched.');
+  return group;
 }
 function playCharacter(name){
   if(!state.mixer||!state.actions[name])return;const next=state.actions[name];
@@ -670,21 +742,46 @@ window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camer
 async function boot(){
   try{
     progress(6,'راه‌اندازی موتور و محوطه...');
-    createEnvironment();frame();
-    progress(12,'ساخت چهار خودروی ایرانی...');
+    createEnvironment();
+    frame();
+    progress(12,'ساخت خودروها و محوطه...');
     loadIranianCar('pride131',{x:-9,z:48,yaw:0});
     loadIranianCar('peugeot405',{x:-3,z:48,yaw:0});
     loadIranianCar('paykan',{x:3,z:48,yaw:0});
     loadIranianCar('nissanAbi',{x:9,z:48,yaw:0});
     progress(20,'بارگذاری قصر و شخصیت...');
-    await Promise.all([loadPalace(),loadCharacter().then(group=>{playerRig=group;})]);
-    playerRig.position.copy(state.player);scene.add(playerRig);
+    const [palaceResult,characterResult]=await Promise.allSettled([loadPalace(),loadCharacter()]);
+    let missingAssets=[];
+    if(palaceResult.status==='rejected'){
+      console.error('[palace unavailable]',palaceResult.reason);
+      missingAssets.push('قصر');
+    }
+    if(characterResult.status==='fulfilled'){
+      playerRig=characterResult.value;
+    }else{
+      console.error('[character unavailable]',characterResult.reason);
+      missingAssets.push('شخصیت');
+      playerRig=makeEmergencyCharacter();
+    }
+    playerRig.position.copy(state.player);
+    scene.add(playerRig);
     buildKey();
     progress(96,'اتصال صدا و کنترل‌ها...');
-    bindInputs();progress(100,'آماده‌ی شروع');
-    state.ready=true;window.__GAME_BOOT_STATE__.ready=true;$('start-button').disabled=false;
-    $('asset-note').textContent='قصر سلطنتی، شخصیت انیمیشنی و چهار خودروی ایرانی آماده‌اند.';
-    $('boot-screen').classList.add('hidden');$('menu-screen').classList.remove('hidden');
-  }catch(error){console.error('[game boot]',error);fail(error?.message||String(error));}
+    bindInputs();
+    progress(100,'آماده‌ی شروع');
+    state.ready=true;
+    window.__GAME_BOOT_STATE__.ready=true;
+    window.__GAME_BOOT_STATE__.failed=false;
+    $('start-button').disabled=false;
+    $('asset-note').textContent=missingAssets.length
+      ? 'بازی اجرا می‌شود؛ بارگذاری بعضی مدل‌ها کامل نشد: '+missingAssets.join('، ')
+      : 'قصر، شخصیت انیمیشنی و چهار خودروی ایرانی آماده‌اند.';
+    $('boot-screen').classList.add('hidden');
+    $('menu-screen').classList.remove('hidden');
+    if(missingAssets.length)toast('بازی اجرا شد؛ یک یا چند مدل از منبع اصلی دریافت نشد.');
+  }catch(error){
+    console.error('[game boot]',error);
+    fail(error?.message||String(error));
+  }
 }
 boot();
