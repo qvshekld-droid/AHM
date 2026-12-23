@@ -121,6 +121,9 @@ function addMesh(geo,material,x,y,z,parent=scene){
   const object=new THREE.Mesh(geo,material);object.position.set(x,y,z);
   object.castShadow=true;object.receiveShadow=true;parent.add(object);return object;
 }
+function mesh(geo,material,x,y,z,parent=scene){
+  return addMesh(geo,material,x,y,z,parent);
+}
 function box(x,y,z,w,h,d,material,parent=scene){
   return addMesh(new THREE.BoxGeometry(w,h,d),material,x,y,z,parent);
 }
