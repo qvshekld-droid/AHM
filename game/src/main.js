@@ -82,7 +82,7 @@ const palaceCollisionTree = new Octree();
 let palaceCollisionReady = false;
 const state = {
   ready:false, started:false, mode:'walk', keys:new Set(),
-  player:new THREE.Vector3(0,0,-14), yaw:0, pitch:.16, cameraOffset:0,
+  player:new THREE.Vector3(0,.04,-14), yaw:0, pitch:.16, cameraOffset:0,
   joyX:0, joyY:0, sprint:false, hasKey:false,
   activeVehicle:null, prompt:null, elapsed:0, stepClock:0,
   mixer:null, actions:{}, currentCharacterAction:null, audio:null, master:null,
@@ -613,23 +613,18 @@ function playBirdChirp(){
     oscillator.connect(gain);gain.connect(state.master);oscillator.start(now+i*.14);oscillator.stop(now+.13+i*.14);
   }
 }
-function requestMouseLock(){
-  if(matchMedia('(pointer:coarse)').matches||!renderer.domElement.requestPointerLock)return;
-  try{const p=renderer.domElement.requestPointerLock();if(p&&typeof p.catch==='function')p.catch(e=>console.warn('Pointer lock',e));}
-  catch(e){console.warn('Pointer lock unavailable',e);}
-}
 function startGame(){
   if(!state.ready)return;initAudio();if(state.audio?.state==='suspended')state.audio.resume();
   state.started=true;state.mode='walk';$('menu-screen').classList.add('hidden');$('hud').classList.remove('hidden');
   if(innerWidth<760)$('mobile-controls').classList.remove('hidden');
-  mission('حیاط قصر','کلید طلایی را کنار حوض بردار و یکی از خودروها را انتخاب کن.');requestMouseLock();
+  mission('حیاط قصر','کلید طلایی را کنار حوض بردار و یکی از خودروها را انتخاب کن.');
 }
 function restartGame(){
-  state.player.set(0,0,-14);playerRig.position.copy(state.player);playerRig.visible=true;
+  state.player.set(0,.04,-14);playerRig.position.copy(state.player);playerRig.visible=true;
   for(const v of vehicles){v.group.position.set(v.home.x,0,v.home.z);v.group.rotation.y=v.home.yaw;v.speed=0;v.rpm=850;v.gear='P';v.throttle=0;v.braking=false;v.handbrake=false;v.skidding=false;v.doorTarget=0;v.doorOpen=0;v.doorTimer=0;}
   state.mode='walk';state.activeVehicle=null;state.hasKey=false;state.finish=false;state.yaw=0;state.cameraOffset=0;state.pitch=.16;keyModel.visible=true;
   $('mode-label').textContent='پیاده';$('end-screen').classList.add('hidden');$('hud').classList.remove('hidden');
-  mission('حیاط قصر','کلید طلایی را کنار حوض بردار و یکی از خودروها را انتخاب کن.');state.started=true;requestMouseLock();
+  mission('حیاط قصر','کلید طلایی را کنار حوض بردار و یکی از خودروها را انتخاب کن.');state.started=true;
 }
 function endGame(){
   state.started=false;state.finish=true;if(document.pointerLockElement===renderer.domElement)document.exitPointerLock();
@@ -665,7 +660,7 @@ function interact(){
     if(!blocked(spot.x,spot.z,.55)){
       playDoor(v,true);
       state.yaw=v.group.rotation.y+state.cameraOffset;
-      state.player.set(spot.x,0,spot.z);playerRig.position.copy(state.player);playerRig.visible=true;
+      state.player.set(spot.x,.04,spot.z);playerRig.position.copy(state.player);playerRig.visible=true;
       state.mode='walk';state.activeVehicle=null;$('mode-label').textContent='پیاده';
     }else toast('کنار خودرو فضای کافی برای پیاده شدن نیست.');
   }
@@ -808,8 +803,12 @@ function updateWalk(dt){
   const mag=Math.hypot(f,s);if(mag<.05){playCharacter('idle');return;}
   const speed=state.sprint?6.2:3.75,fx=Math.sin(state.yaw),fz=Math.cos(state.yaw),rx=Math.cos(state.yaw),rz=-Math.sin(state.yaw);
   const dx=(fx*f+rx*s)/mag*speed*dt,dz=(fz*f+rz*s)/mag*speed*dt;
-  const resolved=resolvePlayerPosition(state.player.x+dx,state.player.z+dz);
-  state.player.set(resolved.x,0,resolved.z);
+  const distance=Math.hypot(dx,dz),steps=Math.max(1,Math.ceil(distance/.075));
+  const stepX=dx/steps,stepZ=dz/steps;
+  for(let i=0;i<steps;i++){
+    const next=resolvePlayerPosition(state.player.x+stepX,state.player.z+stepZ);
+    state.player.set(next.x,.04,next.z);
+  }
   playerRig.position.copy(state.player);playerRig.rotation.y=Math.atan2(dx,dz);playCharacter(state.sprint?'run':'walk');
   if(state.elapsed-state.stepClock>.38){stepSound();state.stepClock=state.elapsed;}
 }
@@ -875,10 +874,6 @@ function bindInputs(){
     if(k==='e'||k==='f')interact();if(k==='shift')state.sprint=true;if(k==='h')honk();
   });
   window.addEventListener('keyup',e=>{const k=e.key.toLowerCase();state.keys.delete(k);if(k==='shift')state.sprint=false;});
-  renderer.domElement.addEventListener('click',()=>{
-    if(state.started&&!matchMedia('(pointer:coarse)').matches&&document.pointerLockElement!==renderer.domElement)requestMouseLock();
-  });
-  document.addEventListener('pointerlockchange',()=>document.body.classList.toggle('pointer-locked',document.pointerLockElement===renderer.domElement));
   let lastPointerX=null,lastPointerY=null;
   const rotateCamera=(dx,dy)=>{
     if(state.mode==='drive')state.cameraOffset+=dx*.0023;
@@ -890,7 +885,7 @@ function bindInputs(){
     if(document.pointerLockElement===renderer.domElement)rotateCamera(e.movementX||0,e.movementY||0);
   });
   renderer.domElement.addEventListener('pointermove',e=>{
-    if(!state.started||matchMedia('(pointer:coarse)').matches||document.pointerLockElement===renderer.domElement)return;
+    if(!state.started||matchMedia('(pointer:coarse)').matches)return;
     if(lastPointerX!==null&&lastPointerY!==null)rotateCamera(e.clientX-lastPointerX,e.clientY-lastPointerY);
     lastPointerX=e.clientX;lastPointerY=e.clientY;
   });
@@ -917,7 +912,7 @@ function bindInputs(){
 }
 const clock=new THREE.Clock();
 function frame(){
-  requestAnimationFrame(frame);const dt=Math.min(clock.getDelta(),.035);state.elapsed+=dt;
+  requestAnimationFrame(frame);const dt=Math.min(clock.getDelta(),.025);state.elapsed+=dt;
   if(state.started){
     if(state.mode==='walk')updateWalk(dt);else updateDrive(dt);
     if(state.mixer)state.mixer.update(dt);
