@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Octree } from 'three/addons/math/Octree.js';
+import { Capsule } from 'three/addons/math/Capsule.js';
 
 const $ = id => document.getElementById(id);
 const scene = new THREE.Scene();
@@ -79,6 +81,8 @@ async function loadGltfCandidates(urls, label) {
 }
 const collisionBoxes = [];
 const vehicles = [];
+const palaceCollisionTree = new Octree();
+let palaceCollisionReady = false;
 const state = {
   ready:false, started:false, mode:'walk', keys:new Set(),
   player:new THREE.Vector3(0,0,-14), yaw:0, pitch:.16, cameraOffset:0,
@@ -217,7 +221,10 @@ async function loadPalace(){
   model.position.set(-center.x,-scaled.min.y,-center.z);
   model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
   scene.add(model);
-  console.info('Palace GLB loaded:',result.url,'dimensions:',size.toArray());
+  model.updateMatrixWorld(true);
+  palaceCollisionTree.fromGraphNode(model);
+  palaceCollisionReady = true;
+  console.info('Palace GLB loaded and static collision mesh built:',result.url,'dimensions:',size.toArray());
   return model;
 }
 async function loadCharacter(){
@@ -612,8 +619,21 @@ function interact(){
   }
 }
 
-function blocked(x,z,radius){
+function palaceMeshBlocks(x,z,radius,height=1.6,yaw=0,length=0){
+  if(!palaceCollisionReady)return false;
+  const samples=length>0?[-length*.34,0,length*.34]:[0];
+  for(const offset of samples){
+    const cx=x+Math.sin(yaw)*offset,cz=z+Math.cos(yaw)*offset;
+    const start=new THREE.Vector3(cx,.08+radius,cz);
+    const end=new THREE.Vector3(cx,Math.max(.08+radius,height-radius),cz);
+    const capsule=new Capsule(start,end,radius);
+    if(palaceCollisionTree.capsuleIntersect(capsule))return true;
+  }
+  return false;
+}
+function blocked(x,z,radius,height=1.6,yaw=0,length=0){
   if(x < -48+radius || x > 48-radius || z < -42+radius || z > 165-radius)return true;
+  if(palaceMeshBlocks(x,z,radius,height,yaw,length))return true;
   for(const o of collisionBoxes){
     const cx=Math.max(o.x-o.hx,Math.min(x,o.x+o.hx)),cz=Math.max(o.z-o.hz,Math.min(z,o.z+o.hz));
     if((x-cx)**2+(z-cz)**2<radius*radius)return true;
@@ -657,7 +677,7 @@ function updateDrive(dt){
   v.group.rotation.y+=v.steer*1.18*steeringPower*dt*Math.sign(v.speed||1);
   const dx=Math.sin(v.group.rotation.y)*v.speed*dt,dz=Math.cos(v.group.rotation.y)*v.speed*dt;
   const nx=v.group.position.x+dx,nz=v.group.position.z+dz;
-  if(!blocked(nx,nz,Math.max(1.25,v.width*.48))){v.group.position.x=nx;v.group.position.z=nz;}
+  if(!blocked(nx,nz,Math.min(.92,v.width*.40),1.62,v.group.rotation.y,v.length)){v.group.position.x=nx;v.group.position.z=nz;}
   else{v.speed*=-.12;playImpactSound();}
   v.skidding=handbrake&&absoluteSpeed>3&&Math.abs(v.steer)>.18;
   if(v.braking&&!oldBrake)playBrakeSound(Math.min(1,absoluteSpeed/18));
@@ -758,6 +778,8 @@ async function boot(){
     if(palaceResult.status==='rejected'){
       console.error('[palace unavailable]',palaceResult.reason);
       missingAssets.push('قصر');
+    } else if (!palaceCollisionReady) {
+      missingAssets.push('برخورد مش قصر');
     }
     if(characterResult.status==='fulfilled'){
       playerRig=characterResult.value;
