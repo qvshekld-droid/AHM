@@ -35,3 +35,9 @@ The palace scene, vehicle implementation, garden dressing, lighting, controls, d
 - **Castle with keep**, Innerscene. First-choice environment source at `/assets/castle-with-keep.glb`; 17.1 MB GLB with textured material geometry, CC0. https://www.innerscene.com/tools/library/3d-parts/castle-with-keep-1a75a9e1
 - **Spectral GT RS**, JaronKBragg7337. Detailed sports-car GLB at `/assets/spectral-gt-rs.glb`; source repository declares CC0 1.0. The GLB header/length were checked (4,688,844 bytes); its embedded glTF JSON declares 258 meshes and four animation clips. https://github.com/JaronKBragg7337/spectral-gt-rs
 - The original Iranian procedural cars remain as local fallbacks if remote assets are unavailable.
+
+
+## Confirmed runtime castle source (5.2.1)
+- **Castle Keep v2 LOD0**, Tevy. Runtime URL: `/assets/tevy-castle-keep.glb`; public source: `https://tevy.dev/models/castle-keep/v2/lod0.glb`.
+- Published GLB size 3.6 MB, 31,902 triangles, three LODs, CC0 1.0; the Worker serves the LOD0 GLB with immutable caching. https://tevy.dev/models/castle-keep
+- The Innerscene castle and character URLs returned HTTP 403 in live Worker tests, so they are no longer selected as primary candidates.
