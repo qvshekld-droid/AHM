@@ -1034,3 +1034,5 @@ async function boot(){
   }
 }
 $('download-button').addEventListener('click',downloadSources);
+
+boot();
