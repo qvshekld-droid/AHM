@@ -920,7 +920,8 @@ const clock=new THREE.Clock();
 function frame(){
   requestAnimationFrame(frame);const dt=Math.min(clock.getDelta(),.025);state.elapsed+=dt;
   if(state.started){
-    updateDrive(dt);
+    if(state.mode==='drive') updateDrive(dt);
+    else if(state.mode==='walk') updateWalk(dt);
     if(state.mixer)state.mixer.update(dt);
     for(const v of vehicles){if(v.mixer)v.mixer.update(dt);if(v.doorTimer>0&&(v.doorTimer-=dt)<=0)v.doorTarget=0;if(v.doorPivot){v.doorOpen=THREE.MathUtils.damp(v.doorOpen,v.doorTarget,12,dt);v.doorPivot.rotation.y=-v.doorOpen*.92;}}
     updatePrompts();cameraUpdate(dt);engineSound();
