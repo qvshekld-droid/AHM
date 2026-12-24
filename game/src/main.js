@@ -215,7 +215,7 @@ async function loadPalace(){
   model.updateMatrixWorld(true);
   const scaled=new THREE.Box3().setFromObject(model);
   const center=scaled.getCenter(new THREE.Vector3());
-  model.position.set(-center.x,-scaled.min.y,-center.z);
+  model.position.set(-center.x,-scaled.min.y,108-center.z); // Keep palace beyond the outdoor spawn and vehicle yard.
   model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
   scene.add(model);
   model.updateMatrixWorld(true);
