@@ -7,7 +7,7 @@ Open the deployed Worker URL. The Worker serves the HTML, CSS and Three.js game 
 
 ## Gameplay
 - Explore the palace grounds and collect the key.
-- Choose one of four original procedural Iranian vehicles: Pride 131, Peugeot 405 GLX, Paykan Classic, or Nissan Zamyad pickup.
+- Choose from three original procedural Iranian vehicles (Pride 131, Peugeot 405 GLX, Nissan Zamyad), plus the detailed Spectral GT RS GLB. Paykan Classic remains as a local fallback if the sports-car asset cannot load.
 - Enter the car, drive through the north avenue and reach the exit gate.
 
 ## Desktop controls
@@ -23,6 +23,12 @@ There is no keyboard guide overlay in the HUD.
 
 ## Audio
 Engine RPM, throttle, intake, road noise, brakes, gear changes, tire skid, impacts, horn, footsteps, fountain water, wind and distant birds are synthesized locally with the Web Audio API. Audio starts after the first user interaction to comply with browser autoplay restrictions.
+
+## High-detail assets and collision
+- The first-choice character is the rigged Grab3D Cyborg GLB, with the animated Innerscene Sam model and the original character as fallbacks.
+- The first-choice environment is the Innerscene Castle with Keep GLB, followed by the Middle Eastern courtyard palace and original palace fallbacks.
+- The Spectral GT RS is loaded as a real GLB model, with the original procedural Iranian cars retained as fallbacks.
+- On-foot movement resolves penetration against the palace triangle-mesh Octree rather than simply freezing when the spawn or player capsule overlaps a wall. Vehicle movement also attempts mesh depenetration before blocking.
 
 ## Loading and cache behavior
 - Palace and character GLB requests are shared through a per-page promise cache to prevent duplicate downloads.
