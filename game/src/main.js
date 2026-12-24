@@ -45,6 +45,8 @@ loadingManager.onProgress = (url, loaded, total) => {
 };
 loadingManager.onError = url => console.warn('[GLB load]', url);
 const loader = new GLTFLoader(loadingManager);
+const downloadedAssetURLs = new Map();
+loadingManager.setURLModifier(url => downloadedAssetURLs.get(url) || url);
 THREE.Cache.enabled = true;
 const gltfPromiseCache = new Map();
 function loadGltfOnce(url) {
@@ -928,30 +930,107 @@ function frame(){
 }
 window.addEventListener('game:start',startGame);window.addEventListener('game:restart',restartGame);
 window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.65));if(innerWidth>=760)$('mobile-controls').classList.add('hidden');});
+
+const DOWNLOAD_ASSETS = [
+  {id:'spectral-gt-rs',name:'سوپرماشین اصلی',url:'/assets/spectral-gt-rs.glb',required:true},
+  {id:'car-sedan',name:'خودروی سدان',url:'/assets/car-sedan.glb'},
+  {id:'car-drift',name:'خودروی دریفت',url:'/assets/car-drift.glb'},
+  {id:'car-jdm',name:'خودروی اسپرت JDM',url:'/assets/car-jdm.glb'},
+  {id:'car-city',name:'خودروی شهری',url:'/assets/car-city.glb'},
+  {id:'red-sedan',name:'سدان جایگزین',url:'/assets/red-sedan-cc0.glb'},
+  {id:'pickup',name:'پیکاپ',url:'/assets/crew-pickup-cc0.glb'},
+  {id:'character',name:'کاراکتر ریگ‌شده',url:'/assets/character-cyborg.glb'}
+];
+let downloadStarted=false;
+async function fetchAssetWithProgress(asset,index,total){
+  const key='farar-assets-v1';
+  const cache=await caches.open(key);
+  const absolute=new URL(asset.url,location.href).href;
+  let response=await cache.match(absolute);
+  if(!response){
+    response=await fetch(absolute,{cache:'no-store'});
+    if(!response.ok)throw new Error(asset.name+': HTTP '+response.status);
+    const type=(response.headers.get('content-type')||'').toLowerCase();
+    if(type.includes('text/html')||type.includes('text/plain'))throw new Error(asset.name+': پاسخ فایل سه‌بعدی نیست');
+    const reader=response.body?.getReader();
+    if(!reader)throw new Error(asset.name+': مرورگر امکان دریافت جریانی را ندارد');
+    const chunks=[];let received=0;
+    const length=Number(response.headers.get('content-length'))||0;
+    while(true){
+      const part=await reader.read();if(part.done)break;
+      chunks.push(part.value);received+=part.value.byteLength;
+      const assetPct=length?Math.min(99,received/length*100):0;
+      updateDownloadUI(index,total,asset.name,assetPct,received,length);
+    }
+    const blob=new Blob(chunks,{type:'model/gltf-binary'});
+    if(blob.size<12)throw new Error(asset.name+': فایل ناقص یا خالی است');
+    const header=new Uint8Array(await blob.slice(0,4).arrayBuffer());
+    if(header[0]!==0x67||header[1]!==0x6c||header[2]!==0x54||header[3]!==0x46)throw new Error(asset.name+': امضای GLB معتبر نیست');
+    response=new Response(blob,{headers:{'content-type':'model/gltf-binary','content-length':String(blob.size)}});
+    await cache.put(absolute,response.clone());
+  }
+  const blob=await response.blob();
+  if(blob.size<12)throw new Error(asset.name+': فایل ذخیره‌شده معتبر نیست');
+  const header=new Uint8Array(await blob.slice(0,4).arrayBuffer());
+  if(header[0]!==0x67||header[1]!==0x6c||header[2]!==0x54||header[3]!==0x46)throw new Error(asset.name+': فرمت GLB معتبر نیست');
+  const objectURL=URL.createObjectURL(blob);
+  downloadedAssetURLs.set(absolute,objectURL);
+  updateDownloadUI(index+1,total,asset.name,100,blob.size,blob.size);
+  return {asset,bytes:blob.size};
+}
+function updateDownloadUI(done,total,name,pct,loaded,size){
+  const overall=Math.min(100,Math.round((done+Math.min(99,pct)/100)/total*100));
+  const bar=$('download-progress');if(bar)bar.style.width=overall+'%';
+  const label=$('download-status');if(label)label.textContent=name+' · '+(size?formatBytes(loaded)+' / '+formatBytes(size):formatBytes(loaded))+' · '+overall+'٪';
+  const count=$('download-count');if(count)count.textContent=done+' از '+total+' فایل';
+}
+function formatBytes(n){if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(1)+' KB';return (n/1048576).toFixed(1)+' MB';}
+async function downloadSources(){
+  if(downloadStarted)return;downloadStarted=true;
+  const button=$('download-button'),start=$('start-button'),note=$('asset-note');
+  button.disabled=true;start.disabled=true;
+  $('download-panel').classList.remove('hidden');
+  const results=[],errors=[];
+  try{
+    for(let i=0;i<DOWNLOAD_ASSETS.length;i++){
+      const asset=DOWNLOAD_ASSETS[i];
+      try{results.push(await fetchAssetWithProgress(asset,i,DOWNLOAD_ASSETS.length));}
+      catch(error){errors.push(asset.name+': '+(error?.message||String(error)));if(asset.required)throw error;}
+    }
+    const core=downloadedAssetURLs.has(new URL('/assets/spectral-gt-rs.glb',location.href).href);
+    if(!core)throw new Error('فایل سوپرماشین اصلی دریافت نشد.');
+    progress(82,'ساخت صحنه و بارگذاری سوپرماشین اصلی...');
+    await loadSpectralCar({x:0,z:48,yaw:0});
+    if(!vehicles.length)throw new Error('مدل اصلی در صحنه بارگذاری نشد.');
+    progress(100,'دانلود و آماده‌سازی تمام شد.');
+    $('download-status').textContent='دانلود '+results.length+' فایل کامل شد'+(errors.length?' · '+errors.length+' فایل ناموفق':'');
+    $('download-count').textContent=formatBytes(results.reduce((n,x)=>n+x.bytes,0))+' دریافت شد';
+    note.textContent=errors.length?'برخی مدل‌های اضافی دانلود نشدند؛ سوپرماشین اصلی آماده است.':'فایل‌های دریافت‌شده بررسی شدند؛ سوپرماشین اصلی آماده است.';
+    start.disabled=false;start.textContent='اجرای بازی';
+  }catch(error){
+    console.error('[source download]',error);
+    $('download-status').textContent='دانلود کامل نشد: '+(error?.message||String(error));
+    note.textContent='برای اجرای بازی، دانلود فایل اصلی باید موفق باشد.';
+    button.disabled=false;button.textContent='تلاش دوباره برای دانلود';
+    downloadStarted=false;
+  }
+}
 async function boot(){
   try{
-    progress(6,'راه‌اندازی موتور و محوطه...');
+    progress(100,'موتور سه‌بعدی آماده است؛ برای دریافت مدل‌ها دکمهٔ دانلود را بزن.');
     createEnvironment();
     frame();
-    progress(20,'بارگذاری سوپرماشین...');
-    let missingAssets=[];
-    try{await loadSpectralCar({x:0,z:48,yaw:0});}
-    catch(error){console.error('[supercar unavailable]',error);missingAssets.push('مدل سوپرماشین از منبع اصلی دریافت نشد');}
-    if(!vehicles.length)throw new Error('مدل واقعی سوپرماشین بارگذاری نشد؛ برای جلوگیری از نمایش خودروی مکعبی، بازی متوقف شد.');
-    progress(96,'اتصال صدا و کنترل‌ها...');
     bindInputs();
-    progress(100,'آماده‌ی شروع');
     state.ready=true;
     window.__GAME_BOOT_STATE__.ready=true;
     window.__GAME_BOOT_STATE__.failed=false;
-    $('start-button').disabled=false;
-    $('asset-note').textContent=missingAssets.length?missingAssets.join('، '):'حالت رانندگی آزاد؛ کنترل استاندارد با WASD و موس.';
     $('boot-screen').classList.add('hidden');
     $('menu-screen').classList.remove('hidden');
-    if(missingAssets.length)toast('بازی آماده است؛ برای بعضی مدل‌ها از جایگزین استفاده شد.');
+    $('download-button').disabled=false;
+    $('asset-note').textContent='ابتدا سورس مدل‌ها را دانلود کن؛ بعد دکمهٔ اجرای بازی فعال می‌شود.';
   }catch(error){
     console.error('[game boot]',error);
     fail(error?.message||String(error));
   }
 }
-boot();
+$('download-button').addEventListener('click',downloadSources);
