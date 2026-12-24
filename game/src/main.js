@@ -200,11 +200,10 @@ function normalizeVehicle(model,targetLength=4.55){
 }
 async function loadPalace(){
   const result = await loadGltfCandidates([
-    '/assets/castle-with-keep.glb',
-    '/assets/iranian-palace.glb',
+    '/assets/tevy-castle-keep.glb',
     '/assets/imperial-palace.glb',
     '/assets/palace-versailles.glb'
-  ], 'قلعه و قصر اصلی');
+  ], 'قلعه اصلی');
   const model=result.gltf.scene;
   model.updateMatrixWorld(true);
   const bounds=new THREE.Box3().setFromObject(model);
@@ -228,7 +227,6 @@ async function loadPalace(){
 async function loadCharacter(){
   const result=await loadGltfCandidates([
     '/assets/character-cyborg.glb',
-    '/assets/character-sam.glb',
     '/assets/character-scout.glb',
     '/assets/explorer.glb'
   ], 'شخصیت ریگ‌شده');
