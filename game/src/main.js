@@ -942,6 +942,8 @@ const DOWNLOAD_ASSETS = [
   {id:'character',name:'کاراکتر ریگ‌شده',url:'/assets/character-cyborg.glb'}
 ];
 let downloadStarted=false;
+let downloadStats = [];
+let downloadCompleted = 0;
 async function fetchAssetWithProgress(asset,index,total){
   const key='farar-assets-v1';
   const cache=await caches.open(key);
@@ -975,14 +977,16 @@ async function fetchAssetWithProgress(asset,index,total){
   if(header[0]!==0x67||header[1]!==0x6c||header[2]!==0x54||header[3]!==0x46)throw new Error(asset.name+': فرمت GLB معتبر نیست');
   const objectURL=URL.createObjectURL(blob);
   downloadedAssetURLs.set(absolute,objectURL);
-  updateDownloadUI(index+1,total,asset.name,100,blob.size,blob.size);
+  downloadStats[index]={pct:100,loaded:blob.size,size:blob.size,name:asset.name};
+  updateDownloadUI(index,total,asset.name,100,blob.size,blob.size);
   return {asset,bytes:blob.size};
 }
-function updateDownloadUI(done,total,name,pct,loaded,size){
-  const overall=Math.min(100,Math.round((done+Math.min(99,pct)/100)/total*100));
+function updateDownloadUI(index,total,name,pct,loaded,size){
+  downloadStats[index]={pct,loaded,size,name};
+  const overall=Math.min(100,Math.round(downloadStats.reduce((sum,item)=>sum+(item?.pct||0),0)/total));
   const bar=$('download-progress');if(bar)bar.style.width=overall+'%';
   const label=$('download-status');if(label)label.textContent=name+' · '+(size?formatBytes(loaded)+' / '+formatBytes(size):formatBytes(loaded))+' · '+overall+'٪';
-  const count=$('download-count');if(count)count.textContent=done+' از '+total+' فایل';
+  const count=$('download-count');if(count)count.textContent=downloadCompleted+' از '+total+' فایل';
 }
 function formatBytes(n){if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(1)+' KB';return (n/1048576).toFixed(1)+' MB';}
 async function downloadSources(){
@@ -991,20 +995,38 @@ async function downloadSources(){
   button.disabled=true;start.disabled=true;
   $('download-panel').classList.remove('hidden');
   const results=[],errors=[];
+  downloadStats=DOWNLOAD_ASSETS.map(()=>({pct:0,loaded:0,size:0,name:''}));
+  downloadCompleted=0;
   try{
-    for(let i=0;i<DOWNLOAD_ASSETS.length;i++){
-      const asset=DOWNLOAD_ASSETS[i];
-      try{results.push(await fetchAssetWithProgress(asset,i,DOWNLOAD_ASSETS.length));}
-      catch(error){errors.push(asset.name+': '+(error?.message||String(error)));if(asset.required)throw error;}
-    }
+    let cursor=0,requiredError=null;
+    const worker=async()=>{
+      while(true){
+        const i=cursor++;
+        if(i>=DOWNLOAD_ASSETS.length)return;
+        const asset=DOWNLOAD_ASSETS[i];
+        try{
+          results[i]=await fetchAssetWithProgress(asset,i,DOWNLOAD_ASSETS.length);
+        }catch(error){
+          errors.push(asset.name+': '+(error?.message||String(error)));
+          downloadStats[i]={pct:100,loaded:0,size:0,name:asset.name};
+          if(asset.required)requiredError=error;
+        }finally{
+          downloadCompleted++;
+          updateDownloadUI(i,DOWNLOAD_ASSETS.length,asset.name,downloadStats[i]?.pct||100,downloadStats[i]?.loaded||0,downloadStats[i]?.size||0);
+        }
+      }
+    };
+    const concurrency=Math.min(4,DOWNLOAD_ASSETS.length);
+    await Promise.all(Array.from({length:concurrency},()=>worker()));
+    if(requiredError)throw requiredError;
     const core=downloadedAssetURLs.has(new URL('/assets/spectral-gt-rs.glb',location.href).href);
     if(!core)throw new Error('فایل سوپرماشین اصلی دریافت نشد.');
     progress(82,'ساخت صحنه و بارگذاری سوپرماشین اصلی...');
     await loadSpectralCar({x:0,z:48,yaw:0});
     if(!vehicles.length)throw new Error('مدل اصلی در صحنه بارگذاری نشد.');
     progress(100,'دانلود و آماده‌سازی تمام شد.');
-    $('download-status').textContent='دانلود '+results.length+' فایل کامل شد'+(errors.length?' · '+errors.length+' فایل ناموفق':'');
-    $('download-count').textContent=formatBytes(results.reduce((n,x)=>n+x.bytes,0))+' دریافت شد';
+    $('download-status').textContent='دانلود '+results.filter(Boolean).length+' فایل کامل شد'+(errors.length?' · '+errors.length+' فایل ناموفق':'');
+    $('download-count').textContent=formatBytes(results.filter(Boolean).reduce((n,x)=>n+x.bytes,0))+' دریافت شد';
     note.textContent=errors.length?'برخی مدل‌های اضافی دانلود نشدند؛ سوپرماشین اصلی آماده است.':'فایل‌های دریافت‌شده بررسی شدند؛ سوپرماشین اصلی آماده است.';
     start.disabled=false;start.textContent='اجرای بازی';
   }catch(error){
