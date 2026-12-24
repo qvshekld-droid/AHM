@@ -26,7 +26,7 @@ Engine RPM, throttle, intake, road noise, brakes, gear changes, tire skid, impac
 
 ## High-detail assets and collision
 - The first-choice character is the rigged Grab3D Cyborg GLB, with the animated Innerscene Sam model and the original character as fallbacks.
-- The first-choice environment is the Innerscene Castle with Keep GLB, followed by the Middle Eastern courtyard palace and original palace fallbacks.
+- The first-choice environment is the Tevy Castle Keep v2 LOD0 GLB (CC0), followed by the original Imperial Palace GLB fallback. The Innerscene castle URL was tested and returned HTTP 403, so it is not selected.
 - The Spectral GT RS is loaded as a real GLB model, with the original procedural Iranian cars retained as fallbacks.
 - On-foot movement resolves penetration against the palace triangle-mesh Octree rather than simply freezing when the spawn or player capsule overlaps a wall. Vehicle movement also attempts mesh depenetration before blocking.
 
