@@ -58,23 +58,20 @@ function loadGltfOnce(url) {
   return gltfPromiseCache.get(url);
 }
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-async function loadGltfCandidates(urls, label) {
+async function loadGltfCandidates(urls, label, timeoutMs=30000) {
   const errors = [];
   for (const url of urls) {
-    for (let attempt = 1; attempt <= 2; attempt++) {
-      try {
-        console.info('[asset]', label, 'attempt', attempt, url);
-        const gltf = await Promise.race([
-          loadGltfOnce(url),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('timeout after 45s')), 45000))
-        ]);
-        if (!gltf?.scene) throw new Error('GLTF has no scene');
-        return { gltf, url };
-      } catch (error) {
-        errors.push(url + ' → ' + (error?.message || String(error)));
-        console.warn('[asset retry]', label, attempt, error);
-        if (attempt < 2) await wait(400 * attempt);
-      }
+    try {
+      console.info('[asset]', label, url);
+      const gltf = await Promise.race([
+        loadGltfOnce(url),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout after '+timeoutMs+'ms')), timeoutMs))
+      ]);
+      if (!gltf?.scene) throw new Error('GLTF has no scene');
+      return { gltf, url };
+    } catch (error) {
+      errors.push(url + ' → ' + (error?.message || String(error)));
+      console.warn('[asset fallback]', label, url, error);
     }
   }
   throw new Error(label + ' بارگذاری نشد: ' + errors.join(' | '));
@@ -88,7 +85,7 @@ const state = {
   player:new THREE.Vector3(0,0,-14), yaw:0, pitch:.16, cameraOffset:0,
   joyX:0, joyY:0, sprint:false, hasKey:false,
   activeVehicle:null, prompt:null, elapsed:0, stepClock:0,
-  mixer:null, actions:{}, audio:null, master:null,
+  mixer:null, actions:{}, currentCharacterAction:null, audio:null, master:null,
   engineOsc:null, engineGain:null, engineOsc2:null, engineGain2:null,
   ambienceSource:null, ambienceGain:null, waterOsc:null, waterGain:null,
   noiseBuffer:null,intakeGain:null,roadGain:null,skidGain:null,lastBirdAt:0,
@@ -203,10 +200,11 @@ function normalizeVehicle(model,targetLength=4.55){
 }
 async function loadPalace(){
   const result = await loadGltfCandidates([
-    'https://cdn.3dassets.dev/assets/36222/v1/model.glb',
+    '/assets/castle-with-keep.glb',
+    '/assets/iranian-palace.glb',
     '/assets/imperial-palace.glb',
     '/assets/palace-versailles.glb'
-  ], 'قصر سلطنتی');
+  ], 'قلعه و قصر اصلی');
   const model=result.gltf.scene;
   model.updateMatrixWorld(true);
   const bounds=new THREE.Box3().setFromObject(model);
@@ -224,15 +222,16 @@ async function loadPalace(){
   model.updateMatrixWorld(true);
   palaceCollisionTree.fromGraphNode(model);
   palaceCollisionReady = true;
-  console.info('Palace GLB loaded and static collision mesh built:',result.url,'dimensions:',size.toArray());
+  console.info('Palace/castle GLB loaded with static collision mesh:',result.url,'dimensions:',size.toArray());
   return model;
 }
 async function loadCharacter(){
   const result=await loadGltfCandidates([
-    'https://cdn.3dassets.dev/assets/32901/v1/model.glb',
+    '/assets/character-cyborg.glb',
+    '/assets/character-sam.glb',
     '/assets/character-scout.glb',
     '/assets/explorer.glb'
-  ], 'شخصیت اصلی');
+  ], 'شخصیت ریگ‌شده');
   const gltf=result.gltf,model=gltf.scene;
   model.updateMatrixWorld(true);
   const bounds=new THREE.Box3().setFromObject(model);
@@ -253,6 +252,7 @@ async function loadCharacter(){
     run:run&&state.mixer?state.mixer.clipAction(run):null,
     grasp:grasp&&state.mixer?state.mixer.clipAction(grasp):null
   };
+  state.currentCharacterAction=null;
   if(state.actions.idle)playCharacter('idle');
   console.info('Character GLB loaded:',result.url,'animations:',clips.map(c=>c.name));
   return group;
@@ -276,10 +276,21 @@ function makeEmergencyCharacter(){
   return group;
 }
 function playCharacter(name){
-  if(!state.mixer||!state.actions[name])return;const next=state.actions[name];
-  for(const action of new Set(Object.values(state.actions))){
-    if(action===next)action.reset().fadeIn(.18).play();else if(action.isRunning())action.fadeOut(.16);
+  if(!state.mixer)return;
+  let next=state.actions[name]||null;
+  if(!next&&(name==='walk'||name==='run'))next=state.actions.run||state.actions.walk||null;
+  if(!next&&name==='idle'){
+    for(const action of new Set(Object.values(state.actions)))if(action?.isRunning())action.fadeOut(.16);
+    state.currentCharacterAction=null;
+    return;
   }
+  if(!next)return;
+  if(next===state.currentCharacterAction&&next.isRunning())return;
+  for(const action of new Set(Object.values(state.actions))){
+    if(action===next)action.reset().fadeIn(.18).play();
+    else if(action?.isRunning())action.fadeOut(.16);
+  }
+  state.currentCharacterAction=next;
 }
 const IRANIAN_CARS = {
   pride131:{name:'پراید ۱۳۱',width:1.68,height:1.40,length:3.90,color:0xe9edf0,trim:0x26313a,style:'compact',roof:1.31,accel:3.9,maxSpeed:36},
@@ -452,14 +463,57 @@ function makeIranianCar(presetId,position){
 }
 function loadIranianCar(presetId,position){
   const vehicle=makeIranianCar(presetId,position);vehicles.push(vehicle);
-  console.info('Procedural Iranian car ready',presetId);return vehicle;
+  console.info('Procedural Iranian fallback car ready',presetId);return vehicle;
+}
+async function loadSpectralCar(position){
+  const result=await loadGltfCandidates(['/assets/spectral-gt-rs.glb'],'ماشین اسپرت Spectral GT RS',30000);
+  const model=result.gltf.scene;
+  // Source model faces +X; the driving controller uses +Z as forward.
+  model.rotation.y=-Math.PI/2;
+  model.updateMatrixWorld(true);
+  let bounds=new THREE.Box3().setFromObject(model);
+  let size=bounds.getSize(new THREE.Vector3());
+  const longest=Math.max(size.x,size.z);
+  if(!Number.isFinite(longest)||longest<.5)throw new Error('ابعاد ماشین اسپرت معتبر نیست');
+  const scale=4.7/longest;
+  model.scale.setScalar(scale);
+  model.updateMatrixWorld(true);
+  bounds=new THREE.Box3().setFromObject(model);
+  size=bounds.getSize(new THREE.Vector3());
+  const center=bounds.getCenter(new THREE.Vector3());
+  model.position.set(-center.x,-bounds.min.y,-center.z);
+  model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
+  const root=new THREE.Group();root.name='spectral-gt-rs';root.add(model);
+  root.position.set(position.x,0,position.z);
+  root.rotation.y=position.yaw||0;
+  scene.add(root);
+  const mixer=(result.gltf.animations?.length)?new THREE.AnimationMixer(model):null;
+  const doorClip=result.gltf.animations?.find(c=>/doors/i.test(c.name));
+  const doorAction=mixer&&doorClip?mixer.clipAction(doorClip):null;
+  const vehicle={
+    name:'Spectral GT RS',presetId:'spectralGT',group:root,modelRoot:model,
+    steering:new THREE.Group(),doorPivot:null,doorAction,doorOpen:0,doorTarget:0,doorTimer:0,
+    headLights:[],brakeLights:[],wheels:[],mixer,
+    speed:0,steer:0,rpm:850,gear:'P',throttle:0,braking:false,handbrake:false,skidding:false,
+    length:size.z,width:size.x,accel:7.1,maxSpeed:58,
+    home:{x:position.x,z:position.z,yaw:position.yaw||0}
+  };
+  vehicles.push(vehicle);
+  console.info('Verified GLB sports car loaded:',result.url,'dimensions:',size.toArray(),'animations:',result.gltf.animations?.map(c=>c.name)||[]);
+  return vehicle;
 }
 function playDoor(vehicle,opening){
-  if(!vehicle?.doorPivot)return;
-  vehicle.doorTarget=opening?1:0;vehicle.doorTimer=opening?.62:0;
+  if(!vehicle)return;
+  if(vehicle.doorPivot){
+    vehicle.doorTarget=opening?1:0;vehicle.doorTimer=opening?.62:0;
+  }else if(opening&&vehicle.doorAction){
+    vehicle.doorAction.reset();
+    vehicle.doorAction.setLoop(THREE.LoopOnce,1);
+    vehicle.doorAction.clampWhenFinished=true;
+    vehicle.doorAction.play();
+  }
   if(opening){playNoiseBurst(720,.10,.045,'bandpass',.8);tone(125,.11,'triangle',.035);}
 }
-
 function buildKey(){
   const group=new THREE.Group(),gold=new THREE.MeshPhysicalMaterial({color:0xc9a25d,metalness:.78,roughness:.22});
   const ring=addMesh(new THREE.TorusGeometry(.24,.055,10,30),gold,0,0,0,group);ring.rotation.x=Math.PI/2;
@@ -645,14 +699,119 @@ function blocked(x,z,radius,height=1.6,yaw=0,length=0){
   }
   return false;
 }
-
+function pushCircleOutOfBox(p,o,radius){
+  const minX=o.x-o.hx,maxX=o.x+o.hx,minZ=o.z-o.hz,maxZ=o.z+o.hz;
+  const cx=Math.max(minX,Math.min(p.x,maxX)),cz=Math.max(minZ,Math.min(p.z,maxZ));
+  const dx=p.x-cx,dz=p.z-cz,d2=dx*dx+dz*dz;
+  if(d2>=radius*radius)return false;
+  if(d2<1e-8){
+    const edges=[
+      {d:p.x-minX,x:minX-radius-.012,z:p.z},
+      {d:maxX-p.x,x:maxX+radius+.012,z:p.z},
+      {d:p.z-minZ,x:p.x,z:minZ-radius-.012},
+      {d:maxZ-p.z,x:p.x,z:maxZ+radius+.012}
+    ].sort((a,b)=>a.d-b.d);
+    p.x=edges[0].x;p.z=edges[0].z;
+  }else{
+    const d=Math.sqrt(d2),push=(radius-d)+.012;
+    p.x+=(dx/d)*push;p.z+=(dz/d)*push;
+  }
+  return true;
+}
+function resolvePlayerPosition(x,z){
+  const radius=.48,height=1.6,p={x,z};
+  for(let pass=0;pass<7;pass++){
+    let changed=false;
+    const ox=p.x,oz=p.z;
+    p.x=THREE.MathUtils.clamp(p.x,-48+radius,48-radius);
+    p.z=THREE.MathUtils.clamp(p.z,-42+radius,165-radius);
+    if(p.x!==ox||p.z!==oz)changed=true;
+    if(palaceCollisionReady){
+      const capsule=new Capsule(
+        new THREE.Vector3(p.x,.08+radius,p.z),
+        new THREE.Vector3(p.x,Math.max(.08+radius,height-radius),p.z),radius
+      );
+      const hit=palaceCollisionTree.capsuleIntersect(capsule);
+      if(hit?.normal&&hit.depth>0){
+        const h=Math.hypot(hit.normal.x,hit.normal.z);
+        if(h>.0001){
+          const push=hit.depth+.014;
+          p.x+=(hit.normal.x/h)*push;p.z+=(hit.normal.z/h)*push;changed=true;
+        }
+      }
+    }
+    for(const o of collisionBoxes)if(pushCircleOutOfBox(p,o,radius))changed=true;
+    for(const v of vehicles){
+      if(v===state.activeVehicle)continue;
+      let dx=p.x-v.group.position.x,dz=p.z-v.group.position.z;
+      const min=radius+Math.max(1.15,v.width*.46),d=Math.hypot(dx,dz);
+      if(d<min){
+        if(d<.0001){dx=1;dz=0;}
+        const n=Math.hypot(dx,dz),push=min-d+.014;
+        p.x+=dx/n*push;p.z+=dz/n*push;changed=true;
+      }
+    }
+    if(!changed)break;
+  }
+  return p;
+}
+function resolveVehiclePosition(v,x,z){
+  const radius=Math.min(.92,Math.max(.52,v.width*.34)),p={x,z};
+  for(let pass=0;pass<6;pass++){
+    let changed=false;
+    const ox=p.x,oz=p.z;
+    p.x=THREE.MathUtils.clamp(p.x,-48+v.width*.5,48-v.width*.5);
+    p.z=THREE.MathUtils.clamp(p.z,-42+v.length*.5,165-v.length*.5);
+    if(p.x!==ox||p.z!==oz)changed=true;
+    if(palaceCollisionReady){
+      for(const offset of [-v.length*.34,0,v.length*.34]){
+        const cx=p.x+Math.sin(v.group.rotation.y)*offset;
+        const cz=p.z+Math.cos(v.group.rotation.y)*offset;
+        const capsule=new Capsule(
+          new THREE.Vector3(cx,.08+radius,cz),
+          new THREE.Vector3(cx,Math.max(.08+radius,1.55-radius),cz),radius
+        );
+        const hit=palaceCollisionTree.capsuleIntersect(capsule);
+        if(hit?.normal&&hit.depth>0){
+          const h=Math.hypot(hit.normal.x,hit.normal.z);
+          if(h>.0001){
+            const push=hit.depth+.016;
+            p.x+=(hit.normal.x/h)*push;p.z+=(hit.normal.z/h)*push;changed=true;
+          }
+        }
+      }
+    }
+    for(const offset of [-v.length*.34,0,v.length*.34]){
+      const cx=p.x+Math.sin(v.group.rotation.y)*offset;
+      const cz=p.z+Math.cos(v.group.rotation.y)*offset;
+      for(const o of collisionBoxes){
+        const q={x:cx,z:cz};
+        if(pushCircleOutOfBox(q,o,radius)){p.x+=q.x-cx;p.z+=q.z-cz;changed=true;}
+      }
+      for(const other of vehicles){
+        if(other===v||other===state.activeVehicle)continue;
+        let dx=cx-other.group.position.x,dz=cz-other.group.position.z;
+        const min=radius+Math.max(.75,other.width*.35),d=Math.hypot(dx,dz);
+        if(d<min){
+          if(d<.0001){dx=1;dz=0;}
+          const n=Math.hypot(dx,dz),push=min-d+.016;
+          p.x+=dx/n*push;p.z+=dz/n*push;changed=true;
+        }
+      }
+    }
+    if(!changed)break;
+  }
+  const blockedNow=blocked(p.x,p.z,radius,1.6,v.group.rotation.y,v.length);
+  return {x:p.x,z:p.z,blocked:blockedNow};
+}
 function updateWalk(dt){
   const f=(state.keys.has('w')||state.keys.has('arrowup')?1:0)-(state.keys.has('s')||state.keys.has('arrowdown')?1:0)-state.joyY;
   const s=(state.keys.has('d')||state.keys.has('arrowright')?1:0)-(state.keys.has('a')||state.keys.has('arrowleft')?1:0)+state.joyX;
   const mag=Math.hypot(f,s);if(mag<.05){playCharacter('idle');return;}
   const speed=state.sprint?6.2:3.75,fx=Math.sin(state.yaw),fz=Math.cos(state.yaw),rx=Math.cos(state.yaw),rz=-Math.sin(state.yaw);
-  const dx=(fx*f+rx*s)/mag*speed*dt,dz=(fz*f+rz*s)/mag*speed*dt,nx=state.player.x+dx,nz=state.player.z+dz;
-  if(!blocked(nx,state.player.z,.48))state.player.x=nx;if(!blocked(state.player.x,nz,.48))state.player.z=nz;
+  const dx=(fx*f+rx*s)/mag*speed*dt,dz=(fz*f+rz*s)/mag*speed*dt;
+  const resolved=resolvePlayerPosition(state.player.x+dx,state.player.z+dz);
+  state.player.set(resolved.x,0,resolved.z);
   playerRig.position.copy(state.player);playerRig.rotation.y=Math.atan2(dx,dz);playCharacter(state.sprint?'run':'walk');
   if(state.elapsed-state.stepClock>.38){stepSound();state.stepClock=state.elapsed;}
 }
@@ -677,7 +836,8 @@ function updateDrive(dt){
   v.group.rotation.y+=v.steer*1.18*steeringPower*dt*Math.sign(v.speed||1);
   const dx=Math.sin(v.group.rotation.y)*v.speed*dt,dz=Math.cos(v.group.rotation.y)*v.speed*dt;
   const nx=v.group.position.x+dx,nz=v.group.position.z+dz;
-  if(!blocked(nx,nz,Math.min(.92,v.width*.40),1.62,v.group.rotation.y,v.length)){v.group.position.x=nx;v.group.position.z=nz;}
+  const resolved=resolveVehiclePosition(v,nx,nz);
+  if(!resolved.blocked){v.group.position.x=resolved.x;v.group.position.z=resolved.z;}
   else{v.speed*=-.12;playImpactSound();}
   v.skidding=handbrake&&absoluteSpeed>3&&Math.abs(v.steer)>.18;
   if(v.braking&&!oldBrake)playBrakeSound(Math.min(1,absoluteSpeed/18));
@@ -696,8 +856,11 @@ function cameraUpdate(dt){
   const driving=state.mode==='drive'&&state.activeVehicle;
   const target=driving?state.activeVehicle.group.position:state.player;
   const lookYaw=driving?state.activeVehicle.group.rotation.y+state.cameraOffset:state.yaw;
-  const distance=driving?11.8:7.8,height=driving?5:3.6;
-  const desired=target.clone().add(new THREE.Vector3(-Math.sin(lookYaw)*distance,height,-Math.cos(lookYaw)*distance));
+  const distance=driving?11.8:7.8;
+  const pitch=THREE.MathUtils.clamp(state.pitch,-.12,.62);
+  const horizontal=distance*Math.cos(pitch);
+  const vertical=(driving?3.15:2.25)+Math.sin(pitch)*distance*.92;
+  const desired=target.clone().add(new THREE.Vector3(-Math.sin(lookYaw)*horizontal,vertical,-Math.cos(lookYaw)*horizontal));
   camera.position.lerp(desired,1-Math.exp(-5.3*dt));
   camera.lookAt(target.x,target.y+(driving?1.15:1.35),target.z);
 }
@@ -718,13 +881,22 @@ function bindInputs(){
     if(state.started&&!matchMedia('(pointer:coarse)').matches&&document.pointerLockElement!==renderer.domElement)requestMouseLock();
   });
   document.addEventListener('pointerlockchange',()=>document.body.classList.toggle('pointer-locked',document.pointerLockElement===renderer.domElement));
+  let lastPointerX=null,lastPointerY=null;
+  const rotateCamera=(dx,dy)=>{
+    if(state.mode==='drive')state.cameraOffset+=dx*.0023;
+    else state.yaw+=dx*.0023;
+    state.pitch=THREE.MathUtils.clamp(state.pitch+dy*.0017,-.12,.62);
+  };
   document.addEventListener('mousemove',e=>{
     if(!state.started||matchMedia('(pointer:coarse)').matches)return;
-    const dx=document.pointerLockElement===renderer.domElement?(e.movementX||0):0;
-    const dy=document.pointerLockElement===renderer.domElement?(e.movementY||0):0;
-    if(state.mode==='drive')state.cameraOffset+=dx*.0023;else state.yaw+=dx*.0023;
-    state.pitch=THREE.MathUtils.clamp(state.pitch+dy*.0017,-.12,.62);
+    if(document.pointerLockElement===renderer.domElement)rotateCamera(e.movementX||0,e.movementY||0);
   });
+  renderer.domElement.addEventListener('pointermove',e=>{
+    if(!state.started||matchMedia('(pointer:coarse)').matches||document.pointerLockElement===renderer.domElement)return;
+    if(lastPointerX!==null&&lastPointerY!==null)rotateCamera(e.clientX-lastPointerX,e.clientY-lastPointerY);
+    lastPointerX=e.clientX;lastPointerY=e.clientY;
+  });
+  renderer.domElement.addEventListener('pointerleave',()=>{lastPointerX=null;lastPointerY=null;});
   const stick=$('joystick'),knob=$('joystick-knob');let id=null;
   const moveStick=e=>{const r=stick.getBoundingClientRect(),dx=e.clientX-r.left-r.width/2,dy=e.clientY-r.top-r.height/2,k=Math.min(1,42/(Math.hypot(dx,dy)||1));state.joyX=dx*k/42;state.joyY=-dy*k/42;knob.style.transform='translate('+state.joyX*34+'px,'+(-state.joyY)*34+'px)';};
   stick.addEventListener('pointerdown',e=>{id=e.pointerId;stick.setPointerCapture(id);moveStick(e);});
@@ -767,26 +939,32 @@ async function boot(){
     progress(6,'راه‌اندازی موتور و محوطه...');
     createEnvironment();
     frame();
-    progress(12,'ساخت خودروها و محوطه...');
+    progress(12,'ساخت خودروها...');
     loadIranianCar('pride131',{x:-9,z:48,yaw:0});
     loadIranianCar('peugeot405',{x:-3,z:48,yaw:0});
-    loadIranianCar('paykan',{x:3,z:48,yaw:0});
     loadIranianCar('nissanAbi',{x:9,z:48,yaw:0});
-    progress(20,'بارگذاری قصر و شخصیت...');
-    const [palaceResult,characterResult]=await Promise.allSettled([loadPalace(),loadCharacter()]);
+    progress(20,'بارگذاری قلعه، شخصیت و خودروی اسپرت...');
+    const [palaceResult,characterResult,sportsResult]=await Promise.allSettled([
+      loadPalace(),loadCharacter(),loadSpectralCar({x:3,z:48,yaw:0})
+    ]);
     let missingAssets=[];
     if(palaceResult.status==='rejected'){
       console.error('[palace unavailable]',palaceResult.reason);
-      missingAssets.push('قصر');
-    } else if (!palaceCollisionReady) {
+      missingAssets.push('قلعه/قصر');
+    }else if(!palaceCollisionReady){
       missingAssets.push('برخورد مش قصر');
     }
     if(characterResult.status==='fulfilled'){
       playerRig=characterResult.value;
     }else{
       console.error('[character unavailable]',characterResult.reason);
-      missingAssets.push('شخصیت');
+      missingAssets.push('شخصیت ریگ‌شده');
       playerRig=makeEmergencyCharacter();
+    }
+    if(sportsResult.status==='rejected'){
+      console.warn('[sports car unavailable; using local fallback]',sportsResult.reason);
+      loadIranianCar('paykan',{x:3,z:48,yaw:0});
+      missingAssets.push('ماشین اسپرت (خودروهای جایگزین فعال‌اند)');
     }
     playerRig.position.copy(state.player);
     scene.add(playerRig);
@@ -799,11 +977,11 @@ async function boot(){
     window.__GAME_BOOT_STATE__.failed=false;
     $('start-button').disabled=false;
     $('asset-note').textContent=missingAssets.length
-      ? 'بازی اجرا می‌شود؛ بارگذاری بعضی مدل‌ها کامل نشد: '+missingAssets.join('، ')
-      : 'قصر، شخصیت انیمیشنی و چهار خودروی ایرانی آماده‌اند.';
+      ? 'بازی اجرا می‌شود؛ بعضی مدل‌های پیشرفته از منبع اصلی دریافت نشدند: '+missingAssets.join('، ')
+      : 'قلعه، شخصیت ریگ‌شده و خودروی اسپرت آماده‌اند؛ سه خودروی ایرانی نیز در دسترس‌اند.';
     $('boot-screen').classList.add('hidden');
     $('menu-screen').classList.remove('hidden');
-    if(missingAssets.length)toast('بازی اجرا شد؛ یک یا چند مدل از منبع اصلی دریافت نشد.');
+    if(missingAssets.length)toast('بازی آماده است؛ برای بعضی مدل‌ها از جایگزین استفاده شد.');
   }catch(error){
     console.error('[game boot]',error);
     fail(error?.message||String(error));
