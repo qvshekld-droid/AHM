@@ -9,6 +9,12 @@ const CAR_DRIFT = "https://cdn.3dassets.dev/assets/32493/v1/model.glb";
 const CAR_JDM = "https://cdn.3dassets.dev/assets/32486/v1/model.glb";
 const CAR_CITY = "https://cdn.3dassets.dev/assets/32487/v1/model.glb";
 const PALACE = "https://www.innerscene.com/api/library/middle-eastern-palace-with-iwan-and-courtyard-generic-c82e393c/download";
+const CHAR_CYBORG = "https://grab3d.com/dl/cyborg-rigged/cyborg-rigged.glb";
+const CHAR_SAM = "https://www.innerscene.com/api/library/run-sam-3d-person-animated-fa008c06/download";
+const CASTLE_KEEP = "https://www.innerscene.com/api/library/castle-with-keep-1a75a9e1/download";
+const CAR_SPECTRAL = "https://cdn.jsdelivr.net/gh/JaronKBragg7337/spectral-gt-rs@main/spectral_gt_rs_game_ready.glb";
+const CAR_SEDAN_CC0 = "https://www.innerscene.com/api/library/red-four-door-sedan-1d32e180/download";
+const CAR_PICKUP_CC0 = "https://www.innerscene.com/api/library/crew-cab-pickup-with-open-bed-4f02e0cc/download";
 const CARPET = "https://raw.githubusercontent.com/OtroMigala/the-living-book/main/assets-src/persian_malayer_carpet.glb";
 const TABLE = "https://raw.githubusercontent.com/OtroMigala/the-living-book/main/assets-src/marquetry_table.glb";
 const CANDLE = "https://raw.githubusercontent.com/OtroMigala/the-living-book/main/assets-src/candle_holder.glb";
@@ -70,6 +76,36 @@ export default {
     if (request.method !== "GET" && request.method !== "HEAD") {
       return direct("Method Not Allowed", "text/plain; charset=utf-8", 405);
     }
+    if (url.pathname === "/diag-sources") {
+      const pairs = [
+        ["character-cyborg-14mb",CHAR_CYBORG],
+        ["character-sam-20mb",CHAR_SAM],
+        ["castle-keep-17mb",CASTLE_KEEP],
+        ["spectral-gt-rs",CAR_SPECTRAL],
+        ["red-sedan-cc0",CAR_SEDAN_CC0],
+        ["crew-pickup-cc0",CAR_PICKUP_CC0]
+      ];
+      const results = await Promise.all(pairs.map(async ([name,target]) => {
+        try {
+          const r = await fetch(target,{headers:{range:"bytes=0-31"},redirect:"follow",cf:{cacheTtl:30}});
+          let magic = "";
+          if (r.body) {
+            const reader = r.body.getReader();
+            const part = await reader.read();
+            if (part.value) magic = Array.from(part.value.slice(0,4)).map(n=>n.toString(16).padStart(2,"0")).join("");
+            await reader.cancel().catch(()=>{});
+          }
+          return {
+            name,status:r.status,magic,
+            type:r.headers.get("content-type"),
+            length:r.headers.get("content-length"),
+            range:r.headers.get("content-range"),
+            finalHost:(()=>{try{return new URL(r.url).host;}catch{return null;}})()
+          };
+        } catch(e) { return {name,error:String(e)}; }
+      }));
+      return Response.json({version:"5.1.0-probe",results},{headers:NO_CACHE});
+    }
     if (url.pathname === "/diag-assets") {
       const pairs = [["imperial-palace",PALACE_REAL],["character-scout",CHARACTER]];
       const results = await Promise.all(pairs.map(async ([name,target]) => {
@@ -78,13 +114,13 @@ export default {
           return {name,status:r.status,type:r.headers.get("content-type"),length:r.headers.get("content-length")};
         } catch(e) { return {name,error:String(e)}; }
       }));
-      return Response.json({version:"5.0.5",results},{headers:NO_CACHE});
+      return Response.json({version: "5.1.0",results},{headers:NO_CACHE});
     }
     if (url.pathname === "/health") {
       return Response.json({
         ok: true,
         game: "tehran-alleys",
-        version: "5.0.5",
+        version: "5.1.0",
         directHtml: true,
         directCss: true,
         directModule: true,
@@ -113,6 +149,24 @@ export default {
     }
     if (url.pathname === "/src/main.js") {
       return direct(request.method === "HEAD" ? null : MAIN_JS, "text/javascript; charset=utf-8");
+    }
+    if (url.pathname === "/assets/character-cyborg.glb") {
+      return asset(request, CHAR_CYBORG, "model/gltf-binary", 31536000);
+    }
+    if (url.pathname === "/assets/character-sam.glb") {
+      return asset(request, CHAR_SAM, "model/gltf-binary", 31536000);
+    }
+    if (url.pathname === "/assets/castle-with-keep.glb") {
+      return asset(request, CASTLE_KEEP, "model/gltf-binary", 31536000);
+    }
+    if (url.pathname === "/assets/spectral-gt-rs.glb") {
+      return asset(request, CAR_SPECTRAL, "model/gltf-binary", 31536000);
+    }
+    if (url.pathname === "/assets/red-sedan-cc0.glb") {
+      return asset(request, CAR_SEDAN_CC0, "model/gltf-binary", 31536000);
+    }
+    if (url.pathname === "/assets/crew-pickup-cc0.glb") {
+      return asset(request, CAR_PICKUP_CC0, "model/gltf-binary", 31536000);
     }
     if (url.pathname === "/assets/imperial-palace.glb") {
       return asset(request, PALACE_REAL, "model/gltf-binary", 31536000);
