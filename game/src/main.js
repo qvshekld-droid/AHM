@@ -200,6 +200,7 @@ function normalizeVehicle(model,targetLength=4.55){
 }
 async function loadPalace(){
   const result = await loadGltfCandidates([
+    '/assets/japanese-castle.glb',
     '/assets/tevy-castle-keep.glb',
     '/assets/imperial-palace.glb',
     '/assets/palace-versailles.glb'
@@ -211,7 +212,7 @@ async function loadPalace(){
   if (!Number.isFinite(size.x) || size.x < .1 || size.z < .1) {
     throw new Error('ابعاد مدل قصر معتبر نیست');
   }
-  model.scale.setScalar(58/Math.max(size.x,size.z));
+  model.scale.setScalar(28/Math.max(size.x,size.z));
   model.updateMatrixWorld(true);
   const scaled=new THREE.Box3().setFromObject(model);
   const center=scaled.getCenter(new THREE.Vector3());
@@ -466,8 +467,7 @@ function loadIranianCar(presetId,position){
 async function loadSpectralCar(position){
   const result=await loadGltfCandidates(['/assets/spectral-gt-rs.glb'],'ماشین اسپرت Spectral GT RS',30000);
   const model=result.gltf.scene;
-  // Source model faces +X; the driving controller uses +Z as forward.
-  model.rotation.y=-Math.PI/2;
+  // Tevy supercar is authored with its long axis along +Z, matching the driving controller.
   model.updateMatrixWorld(true);
   let bounds=new THREE.Box3().setFromObject(model);
   let size=bounds.getSize(new THREE.Vector3());
