@@ -27,3 +27,11 @@ The four vehicles are built directly in the game's Three.js source. They are not
 - No remote audio files are downloaded during gameplay.
 
 The palace scene, vehicle implementation, garden dressing, lighting, controls, driving model, mission logic and synthesized audio are maintained as part of this project.
+
+
+## Added higher-detail game assets (5.2.0)
+- **Cyborg — rigged GLB, walk/run variant**, Grab3D. First-choice character source at `/assets/character-cyborg.glb`; page lists a separate 14 MB rigged GLB, CC0 1.0. https://grab3d.com/models/characters/cyborg/
+- **Run - Sam 3D Person, Animated**, Innerscene. Fallback character source at `/assets/character-sam.glb`; 20 MB GLB, one looping run animation, CC0. https://www.innerscene.com/tools/library/3d-parts/run-sam-3d-person-animated-fa008c06
+- **Castle with keep**, Innerscene. First-choice environment source at `/assets/castle-with-keep.glb`; 17.1 MB GLB with textured material geometry, CC0. https://www.innerscene.com/tools/library/3d-parts/castle-with-keep-1a75a9e1
+- **Spectral GT RS**, JaronKBragg7337. Detailed sports-car GLB at `/assets/spectral-gt-rs.glb`; source repository declares CC0 1.0. The GLB header/length were checked (4,688,844 bytes); its embedded glTF JSON declares 258 meshes and four animation clips. https://github.com/JaronKBragg7337/spectral-gt-rs
+- The original Iranian procedural cars remain as local fallbacks if remote assets are unavailable.
