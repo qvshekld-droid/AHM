@@ -614,17 +614,19 @@ function playBirdChirp(){
   }
 }
 function startGame(){
-  if(!state.ready)return;initAudio();if(state.audio?.state==='suspended')state.audio.resume();
-  state.started=true;state.mode='walk';$('menu-screen').classList.add('hidden');$('hud').classList.remove('hidden');
+  if(!state.ready||!vehicles.length)return;initAudio();if(state.audio?.state==='suspended')state.audio.resume();
+  state.started=true;state.mode='drive';state.activeVehicle=vehicles[0];state.cameraOffset=0;state.pitch=.13;
+  $('menu-screen').classList.add('hidden');$('hud').classList.remove('hidden');
+  $('mode-label').textContent=state.activeVehicle.name;
   if(innerWidth<760)$('mobile-controls').classList.remove('hidden');
-  mission('حیاط قصر','کلید طلایی را کنار حوض بردار و یکی از خودروها را انتخاب کن.');
+  mission('رانندگی آزاد','WASD یا کلیدهای جهت‌نما برای رانندگی؛ کلیک روی صفحه برای قفل موس و چرخاندن دوربین.');
+  if(!matchMedia('(pointer:coarse)').matches&&renderer.domElement.requestPointerLock){try{renderer.domElement.requestPointerLock();}catch(e){console.warn('Pointer lock unavailable',e);}}
 }
 function restartGame(){
-  state.player.set(0,.04,-14);playerRig.position.copy(state.player);playerRig.visible=true;
   for(const v of vehicles){v.group.position.set(v.home.x,0,v.home.z);v.group.rotation.y=v.home.yaw;v.speed=0;v.rpm=850;v.gear='P';v.throttle=0;v.braking=false;v.handbrake=false;v.skidding=false;v.doorTarget=0;v.doorOpen=0;v.doorTimer=0;}
-  state.mode='walk';state.activeVehicle=null;state.hasKey=false;state.finish=false;state.yaw=0;state.cameraOffset=0;state.pitch=.16;keyModel.visible=true;
-  $('mode-label').textContent='پیاده';$('end-screen').classList.add('hidden');$('hud').classList.remove('hidden');
-  mission('حیاط قصر','کلید طلایی را کنار حوض بردار و یکی از خودروها را انتخاب کن.');state.started=true;
+  state.mode='drive';state.activeVehicle=vehicles[0]||null;state.hasKey=false;state.finish=false;state.yaw=0;state.cameraOffset=0;state.pitch=.13;
+  $('mode-label').textContent=state.activeVehicle?.name||'رانندگی';$('end-screen').classList.add('hidden');$('hud').classList.remove('hidden');
+  state.started=!!state.activeVehicle;
 }
 function endGame(){
   state.started=false;state.finish=true;if(document.pointerLockElement===renderer.domElement)document.exitPointerLock();
@@ -874,22 +876,21 @@ function bindInputs(){
     if(k==='e'||k==='f')interact();if(k==='shift')state.sprint=true;if(k==='h')honk();
   });
   window.addEventListener('keyup',e=>{const k=e.key.toLowerCase();state.keys.delete(k);if(k==='shift')state.sprint=false;});
-  let lastPointerX=null,lastPointerY=null;
   const rotateCamera=(dx,dy)=>{
-    if(state.mode==='drive')state.cameraOffset+=dx*.0023;
-    else state.yaw+=dx*.0023;
-    state.pitch=THREE.MathUtils.clamp(state.pitch+dy*.0017,-.12,.62);
+    if(state.mode==='drive')state.cameraOffset-=dx*.0021;
+    else state.yaw-=dx*.0021;
+    state.pitch=THREE.MathUtils.clamp(state.pitch-dy*.0017,-.10,.55);
   };
   document.addEventListener('mousemove',e=>{
     if(!state.started||matchMedia('(pointer:coarse)').matches)return;
     if(document.pointerLockElement===renderer.domElement)rotateCamera(e.movementX||0,e.movementY||0);
   });
-  renderer.domElement.addEventListener('pointermove',e=>{
-    if(!state.started||matchMedia('(pointer:coarse)').matches)return;
-    if(lastPointerX!==null&&lastPointerY!==null)rotateCamera(e.clientX-lastPointerX,e.clientY-lastPointerY);
-    lastPointerX=e.clientX;lastPointerY=e.clientY;
+  renderer.domElement.addEventListener('click',()=>{
+    if(state.started&&!matchMedia('(pointer:coarse)').matches&&document.pointerLockElement!==renderer.domElement&&renderer.domElement.requestPointerLock){
+      try{const p=renderer.domElement.requestPointerLock();if(p?.catch)p.catch(err=>console.warn('Pointer lock',err));}catch(err){console.warn('Pointer lock',err);}
+    }
   });
-  renderer.domElement.addEventListener('pointerleave',()=>{lastPointerX=null;lastPointerY=null;});
+  document.addEventListener('pointerlockchange',()=>document.body.classList.toggle('pointer-locked',document.pointerLockElement===renderer.domElement));
   const stick=$('joystick'),knob=$('joystick-knob');let id=null;
   const moveStick=e=>{const r=stick.getBoundingClientRect(),dx=e.clientX-r.left-r.width/2,dy=e.clientY-r.top-r.height/2,k=Math.min(1,42/(Math.hypot(dx,dy)||1));state.joyX=dx*k/42;state.joyY=-dy*k/42;knob.style.transform='translate('+state.joyX*34+'px,'+(-state.joyY)*34+'px)';};
   stick.addEventListener('pointerdown',e=>{id=e.pointerId;stick.setPointerCapture(id);moveStick(e);});
@@ -914,7 +915,7 @@ const clock=new THREE.Clock();
 function frame(){
   requestAnimationFrame(frame);const dt=Math.min(clock.getDelta(),.025);state.elapsed+=dt;
   if(state.started){
-    if(state.mode==='walk')updateWalk(dt);else updateDrive(dt);
+    updateDrive(dt);
     if(state.mixer)state.mixer.update(dt);
     for(const v of vehicles){if(v.mixer)v.mixer.update(dt);if(v.doorTimer>0&&(v.doorTimer-=dt)<=0)v.doorTarget=0;if(v.doorPivot){v.doorOpen=THREE.MathUtils.damp(v.doorOpen,v.doorTarget,12,dt);v.doorPivot.rotation.y=-v.doorOpen*.92;}}
     updatePrompts();cameraUpdate(dt);engineSound();
@@ -932,36 +933,11 @@ async function boot(){
     progress(6,'راه‌اندازی موتور و محوطه...');
     createEnvironment();
     frame();
-    progress(12,'ساخت خودروها...');
-    loadIranianCar('pride131',{x:-9,z:48,yaw:0});
-    loadIranianCar('peugeot405',{x:-3,z:48,yaw:0});
-    loadIranianCar('nissanAbi',{x:9,z:48,yaw:0});
-    progress(20,'بارگذاری قلعه، شخصیت و خودروی اسپرت...');
-    const [palaceResult,characterResult,sportsResult]=await Promise.allSettled([
-      loadPalace(),loadCharacter(),loadSpectralCar({x:3,z:48,yaw:0})
-    ]);
+    progress(20,'بارگذاری سوپرماشین...');
     let missingAssets=[];
-    if(palaceResult.status==='rejected'){
-      console.error('[palace unavailable]',palaceResult.reason);
-      missingAssets.push('قلعه/قصر');
-    }else if(!palaceCollisionReady){
-      missingAssets.push('برخورد مش قصر');
-    }
-    if(characterResult.status==='fulfilled'){
-      playerRig=characterResult.value;
-    }else{
-      console.error('[character unavailable]',characterResult.reason);
-      missingAssets.push('شخصیت ریگ‌شده');
-      playerRig=makeEmergencyCharacter();
-    }
-    if(sportsResult.status==='rejected'){
-      console.warn('[sports car unavailable; using local fallback]',sportsResult.reason);
-      loadIranianCar('paykan',{x:3,z:48,yaw:0});
-      missingAssets.push('ماشین اسپرت (خودروهای جایگزین فعال‌اند)');
-    }
-    playerRig.position.copy(state.player);
-    scene.add(playerRig);
-    buildKey();
+    try{await loadSpectralCar({x:0,z:48,yaw:0});}
+    catch(error){console.error('[supercar unavailable]',error);missingAssets.push('مدل سوپرماشین از منبع اصلی دریافت نشد');}
+    if(!vehicles.length)throw new Error('مدل واقعی سوپرماشین بارگذاری نشد؛ برای جلوگیری از نمایش خودروی مکعبی، بازی متوقف شد.');
     progress(96,'اتصال صدا و کنترل‌ها...');
     bindInputs();
     progress(100,'آماده‌ی شروع');
@@ -969,9 +945,7 @@ async function boot(){
     window.__GAME_BOOT_STATE__.ready=true;
     window.__GAME_BOOT_STATE__.failed=false;
     $('start-button').disabled=false;
-    $('asset-note').textContent=missingAssets.length
-      ? 'بازی اجرا می‌شود؛ بعضی مدل‌های پیشرفته از منبع اصلی دریافت نشدند: '+missingAssets.join('، ')
-      : 'قلعه، شخصیت ریگ‌شده و خودروی اسپرت آماده‌اند؛ سه خودروی ایرانی نیز در دسترس‌اند.';
+    $('asset-note').textContent=missingAssets.length?missingAssets.join('، '):'حالت رانندگی آزاد؛ کنترل استاندارد با WASD و موس.';
     $('boot-screen').classList.add('hidden');
     $('menu-screen').classList.remove('hidden');
     if(missingAssets.length)toast('بازی آماده است؛ برای بعضی مدل‌ها از جایگزین استفاده شد.');
